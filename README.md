@@ -81,7 +81,7 @@ The extension adds Chrome downloads, web messages, quick replies and better medi
 | Press <kbd>Alt</kbd> + <kbd>Space</kbd>, or click the pill | Open or close the island |
 | Hover over the pill | Take a quick look |
 | Move the mouse to the top centre of the screen | Bring back a hidden pill |
-| Right-click the tray icon | Open Settings or quit |
+| Right-click the tray icon | Open Settings, restart or quit |
 
 While WindAI runs, it replaces the notification banners in the corner of Windows. You can turn that off under **Settings → Notifications → WindAI-Only notifications**.
 
@@ -112,7 +112,7 @@ npm run tauri:dev
 | `npm run tauri:dev` | Runs WindAI and reloads the interface as you edit |
 | `npm run tauri -- build --no-bundle` | Builds `src-tauri/target/release/windai.exe` |
 | `npm run build:setup` | Builds the setup program into `dist-setup/` |
-| `npm run typecheck` | Checks the TypeScript code |
+| `npm run typecheck`, `npm test` | Checks the TypeScript code |
 | `cargo test --lib` (in `src-tauri`) | Runs the Rust tests |
 
 `npm run release` also signs the setup program for automatic updates, so it needs the project's private key. If you publish your own version, create a key with `npx tauri signer generate` and change the public key and address in `src-tauri/tauri.conf.json`, and the address in `scripts/release.mjs`.

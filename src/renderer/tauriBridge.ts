@@ -114,8 +114,8 @@ export function onSettingsUpdated(callback: (settings: AppSettings) => void): ()
   return subscribe<AppSettings>('settings:updated', callback);
 }
 
-export function previewStartupGreeting(): Promise<string | null> {
-  return invoke<string | null>('preview_startup_greeting');
+export function previewStartupGreeting(userName: string): Promise<string | null> {
+  return invoke<string | null>('preview_startup_greeting', { userName });
 }
 
 export function onPreviewGreeting(callback: (greeting: string) => void): () => void {

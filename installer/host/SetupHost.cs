@@ -840,10 +840,12 @@ namespace WindAISetup
                 AssemblyInformationalVersionAttribute info = attrs[0] as AssemblyInformationalVersionAttribute;
                 if (info != null && !string.IsNullOrEmpty(info.InformationalVersion))
                 {
-                    return info.InformationalVersion;
+                    // Shown as 1.1 for 1.1.0, but 1.1.4 in full
+                    string v = info.InformationalVersion;
+                    return v.EndsWith(".0", StringComparison.Ordinal) ? v.Substring(0, v.Length - 2) : v;
                 }
             }
-            return "1.0.0";
+            return "1.0";
         }
 
         [STAThread]

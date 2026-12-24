@@ -16,6 +16,8 @@ if (!existsSync(KEY)) {
   process.exit(1);
 }
 const { version } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+// People see 1.1 for 1.1.0. The update check itself needs all three numbers.
+const shown = version.replace(/\.0$/, '');
 
 execFileSync('node', [path.join(ROOT, 'scripts', 'build-setup.mjs')], { cwd: ROOT, stdio: 'inherit' });
 
@@ -52,7 +54,7 @@ writeFileSync(
       platforms: {
         'windows-x86_64': {
           signature: readFileSync(sigFile, 'utf8').trim(),
-          url: `${REPO}/releases/download/v${version}/WindAI-Setup.exe`,
+          url: `${REPO}/releases/download/v${shown}/WindAI-Setup.exe`,
         },
       },
     },
@@ -63,8 +65,8 @@ writeFileSync(
 rmSync(sigFile);
 
 console.log(`
-Version ${version} is ready. Publish it at ${REPO}/releases/new
-  Tag:   v${version}
+Version ${shown} is ready. Publish it at ${REPO}/releases/new
+  Tag:   v${shown}
   Files: ${SETUP}
          ${LATEST}
 Both files are needed, and it must not be marked as a pre-release.`);

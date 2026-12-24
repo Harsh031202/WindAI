@@ -536,8 +536,8 @@ async fn open_settings_window(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn preview_startup_greeting(app: tauri::AppHandle, state: State<'_, AppState>) -> Option<String> {
-    let line = GreetingState::pick(&app, &state.settings_store.get().user_name)?;
+fn preview_startup_greeting(app: tauri::AppHandle, user_name: String) -> Option<String> {
+    let line = GreetingState::pick(&app, &user_name)?;
     tray::ensure_visible_and_wake(&app);
     let _ = app.emit("island:preview-greeting", &line);
     Some(line)
@@ -547,7 +547,7 @@ fn preview_startup_greeting(app: tauri::AppHandle, state: State<'_, AppState>) -
 fn get_integrations_status(app: tauri::AppHandle, state: State<'_, AppState>) -> IntegrationsStatus {
     let downloads_state = state.chrome_bridge.get_state();
     IntegrationsStatus {
-        app_version: app.package_info().version.to_string(),
+        app_version: updates::shown_version(&app.package_info().version.to_string()).to_string(),
         data_dir: windai_appdata_dir().to_string_lossy().to_string(),
         chrome_bridge_connected: downloads_state.bridge_connected,
         chrome_media_count: downloads_state.chrome_media_count,

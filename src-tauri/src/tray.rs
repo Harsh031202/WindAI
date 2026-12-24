@@ -70,6 +70,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let sep2 = PredefinedMenuItem::separator(app)?;
+    let restart_item = MenuItem::with_id(app, "restart", "Restart WindAI", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit WindAI", true, None::<&str>)?;
 
     let menu = Menu::with_items(
@@ -85,6 +86,7 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
             &sep1,
             &windai_only_item,
             &sep2,
+            &restart_item,
             &quit_item,
         ],
     )?;
@@ -124,7 +126,16 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                     state.chrome_bridge.broadcast_windai_status(next);
                     let _ = app.emit("settings:updated", &updated);
                 }
-                "quit" => quit_cleanly(app),
+                "restart" => {
+                    if stop_everything(app) {
+                        app.request_restart();
+                    }
+                }
+                "quit" => {
+                    if stop_everything(app) {
+                        app.exit(0);
+                    }
+                }
                 _ => {}
             }
         })
@@ -363,10 +374,11 @@ fn preview_live_glimpses(app: &AppHandle) {
     });
 }
 
-pub fn quit_cleanly(app: &AppHandle) {
+/// False when WindAI is already on its way out.
+fn stop_everything(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
     if state.is_quitting.swap(true, Ordering::SeqCst) {
-        return;
+        return false;
     }
     state.media_hub.stop();
     state.notification_watcher.stop();
@@ -377,5 +389,5 @@ pub fn quit_cleanly(app: &AppHandle) {
         let _ = win.hide();
     }
     let _ = app.remove_tray_by_id(TRAY_ID);
-    app.exit(0);
+    true
 }

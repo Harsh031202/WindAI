@@ -63,7 +63,9 @@ export function UpdateButton({ state, check, install }: ReturnType<typeof useUpd
         ? 'Update now'
         : state.step === 'installing'
           ? `${state.percent}%`
-          : 'Check again'}
+          : state.step === 'checking'
+            ? 'Checking…'
+            : 'Check for updates'}
     </button>
   );
 }

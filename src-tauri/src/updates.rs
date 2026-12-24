@@ -17,10 +17,16 @@ pub const NOTIFICATION_ID: &str = "windai-update";
 
 const FIRST_CHECK: Duration = Duration::from_secs(20);
 const NEXT_CHECK: Duration = Duration::from_secs(6 * 60 * 60);
+const CHECK_LIMIT: Duration = Duration::from_secs(30);
 
 /// The newest release, once found. Locked while it is being installed.
 #[derive(Default)]
 pub struct FoundUpdate(Mutex<Option<Update>>);
+
+/// The version as people see it: 1.1 for 1.1.0, but 1.1.4 in full.
+pub fn shown_version(version: &str) -> &str {
+    version.strip_suffix(".0").unwrap_or(version)
+}
 
 async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -31,6 +37,8 @@ async fn find(app: &AppHandle) -> Result<Option<Update>, String> {
         // The default removes the tray icon and windows before Windows asks for permission,
         // so declining would leave WindAI running but invisible.
         .on_before_exit(|| {})
+        // For the check only; the plugin does not pass it on to the download.
+        .timeout(CHECK_LIMIT)
         .build()
         .map_err(|e| e.to_string())?
         .check()
@@ -45,7 +53,9 @@ pub async fn check_for_update(
     found: State<'_, FoundUpdate>,
 ) -> Result<Option<String>, String> {
     let update = find(&app).await?;
-    let version = update.as_ref().map(|u| u.version.clone());
+    let version = update
+        .as_ref()
+        .map(|u| shown_version(&u.version).to_string());
     *found.0.lock().await = update;
     Ok(version)
 }
@@ -105,7 +115,7 @@ fn notification(version: &str) -> NotificationItem {
         id: format!("{NOTIFICATION_ID}:{version}"),
         wpn_id: None,
         app_name: "WindAI".to_string(),
-        title: format!("WindAI {version} is ready"),
+        title: format!("WindAI {} is ready", shown_version(version)),
         body: "Click to update".to_string(),
         timestamp: now_ms(),
         read: false,
@@ -128,5 +138,17 @@ fn notification(version: &str) -> NotificationItem {
         can_reply: None,
         reply_meta: None,
         action_target: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shown_version;
+
+    #[test]
+    fn only_a_zero_third_number_is_left_out() {
+        for (version, shown) in [("1.1.0", "1.1"), ("1.1.4", "1.1.4"), ("1.1.10", "1.1.10"), ("2.0.0", "2.0")] {
+            assert_eq!(shown_version(version), shown);
+        }
     }
 }
