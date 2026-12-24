@@ -1,0 +1,309 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import type {
+  AddTodoInput,
+  AlertPayload,
+  AppSettings,
+  BuildSession,
+  ChromeDownloadsState,
+  DownloadCommand,
+  GlimpseEvent,
+  InitialIslandState,
+  IntegrationsStatus,
+  IslandAPI,
+  MediaCommand,
+  MediaSessionItem,
+  NativeProgressItem,
+  NotificationItem,
+  NotificationReplyResult,
+  PowerState,
+  TodoItem,
+  UpdateTodoInput,
+} from '@shared/types';
+
+function subscribe<T>(eventName: string, callback: (payload: T) => void): () => void {
+  let disposed = false;
+  let unlisten: UnlistenFn | null = null;
+
+  void listen<T>(eventName, (event) => {
+    if (!disposed) {
+      callback(event.payload);
+    }
+  })
+    .then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlisten = fn;
+      }
+    })
+    .catch(() => {
+      // Ignore event registration failure outside Tauri runtime
+    });
+
+  return () => {
+    disposed = true;
+    if (unlisten) {
+      unlisten();
+      unlisten = null;
+    }
+  };
+}
+
+function subscribeVoid(eventName: string, callback: () => void): () => void {
+  return subscribe<unknown>(eventName, () => {
+    callback();
+  });
+}
+
+let cachedGreeting: string | null = null;
+let greetingConsumed = false;
+let welcomePending = false;
+let initialized = false;
+let lastBounds: { x: number; y: number; w: number; h: number } | null = null;
+
+export function reportIslandBounds(x: number, y: number, width: number, height: number): void {
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  const rw = Math.round(Math.max(0, width));
+  const rh = Math.round(Math.max(0, height));
+  const isZero = rw === 0 && rh === 0;
+  if (lastBounds) {
+    const wasZero = lastBounds.w === 0 && lastBounds.h === 0;
+    if (
+      isZero === wasZero &&
+      Math.abs(rx - lastBounds.x) <= 1 &&
+      Math.abs(ry - lastBounds.y) <= 1 &&
+      Math.abs(rw - lastBounds.w) <= 1 &&
+      Math.abs(rh - lastBounds.h) <= 1
+    ) {
+      return;
+    }
+  }
+  lastBounds = { x: rx, y: ry, w: rw, h: rh };
+  void invoke('set_island_bounds', { x: rx, y: ry, width: rw, height: rh }).catch(() => {});
+}
+
+export function onIslandHoverState(callback: (isInside: boolean) => void): () => void {
+  return subscribe<boolean>('island:hover-state', callback);
+}
+
+export function onNotificationEnriched(callback: (item: NotificationItem) => void): () => void {
+  return subscribe<NotificationItem>('notification:enriched', callback);
+}
+
+export function onIslandOutsideClick(callback: () => void): () => void {
+  return subscribeVoid('island:outside-click', callback);
+}
+
+export function getAppSettings(): Promise<AppSettings> {
+  return invoke<AppSettings>('get_app_settings');
+}
+
+/** True until the user has gone through the first-launch welcome. */
+export function isWelcomePending(): boolean {
+  return welcomePending;
+}
+
+export function updateAppSettings(settings: AppSettings): Promise<AppSettings> {
+  return invoke<AppSettings>('update_app_settings', { settings });
+}
+
+export function onSettingsUpdated(callback: (settings: AppSettings) => void): () => void {
+  return subscribe<AppSettings>('settings:updated', callback);
+}
+
+export function previewStartupGreeting(): Promise<string | null> {
+  return invoke<string | null>('preview_startup_greeting');
+}
+
+export function onPreviewGreeting(callback: (greeting: string) => void): () => void {
+  return subscribe<string>('island:preview-greeting', callback);
+}
+
+export function getIntegrationsStatus(): Promise<IntegrationsStatus> {
+  return invoke<IntegrationsStatus>('get_integrations_status');
+}
+
+export function openPathInExplorer(kind: 'data' | 'chrome-ext'): Promise<boolean> {
+  return invoke<boolean>('open_path_in_explorer', { kind });
+}
+
+export function syncAntigravityMcp(): Promise<boolean> {
+  return invoke<boolean>('sync_antigravity_mcp');
+}
+
+/** Turns live capture on or off. False means Windows refused, so nothing may be captured. */
+export function setExtremeGlassCapture(enabled: boolean): Promise<boolean> {
+  return invoke<boolean>('set_extreme_glass_capture', { enabled }).catch(() => false);
+}
+
+/** Half-size BGRA pixels of a physical-pixel screen rect, after an 8-byte `[w, h]` header (alone if unchanged). */
+export function capturePillBackdrop(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): Promise<ArrayBuffer> {
+  return invoke<ArrayBuffer>('capture_pill_backdrop', { x, y, w, h });
+}
+
+/** Follows the sound of these programs (exe names without ".exe"); an empty list stops listening. */
+export function setMusicPulse(players: string[]): Promise<void> {
+  return invoke<void>('set_music_pulse', { players }).catch(() => {});
+}
+
+/** The version of a newer release, or null when this is the latest one. */
+export function checkForUpdate(): Promise<string | null> {
+  return invoke<string | null>('check_for_update');
+}
+
+/** Installs the release `checkForUpdate` found. Settles only if that failed. */
+export function installUpdate(): Promise<void> {
+  return invoke<void>('install_update');
+}
+
+export function onUpdateProgress(callback: (percent: number) => void): () => void {
+  return subscribe<number>('update:progress', callback);
+}
+
+export function openSettings(): void {
+  void invoke('open_settings_window').catch(() => {});
+}
+
+export function onMusicLevel(callback: (level: number) => void): () => void {
+  return subscribe<number>('music:level', callback);
+}
+
+/** Physical screen position of our page's top-left corner, now and after every window move. */
+export function trackWindowOrigin(callback: (origin: { x: number; y: number }) => void): () => void {
+  let live = true;
+  const read = () => {
+    void getCurrentWindow()
+      .innerPosition()
+      .then((p) => {
+        if (live) callback({ x: p.x, y: p.y });
+      })
+      .catch(() => {});
+  };
+  read();
+  const offs = [subscribeVoid('tauri://move', read), subscribeVoid('tauri://scale-change', read)];
+  return () => {
+    live = false;
+    offs.forEach((off) => off());
+  };
+}
+
+export function logPerfMetric(line: string): void {
+  void invoke('log_perf_metric', { line }).catch(() => {});
+}
+
+const tauriIslandAPI: IslandAPI = {
+  setIgnoreMouseEvents: (ignore: boolean) => {
+    void invoke('set_ignore_mouse_events', { ignore }).catch(() => {});
+  },
+  setFocusable: (focusable: boolean) => {
+    void invoke('set_window_focusable', { focusable }).catch(() => {});
+  },
+  setIdleSleep: (sleeping: boolean) => {
+    void invoke('set_idle_sleep', { sleeping }).catch(() => {});
+  },
+  getInitialState: () => invoke<InitialIslandState>('get_initial_state'),
+  getStartupGreeting: async () => {
+    if (!initialized) {
+      const greeting = await invoke<string | null>('get_startup_greeting').catch(() => null);
+      cachedGreeting = greeting;
+    }
+    if (greetingConsumed) return null;
+    greetingConsumed = true;
+    return cachedGreeting;
+  },
+  getStartupGreetingSync: () => {
+    if (greetingConsumed) return null;
+    greetingConsumed = true;
+    return cachedGreeting;
+  },
+  addTodo: (input: AddTodoInput) => invoke<TodoItem[]>('add_todo', { input }),
+  updateTodo: (input: UpdateTodoInput) => invoke<TodoItem[]>('update_todo', { input }),
+  toggleTodo: (id: string) => invoke<TodoItem[]>('toggle_todo', { id }),
+  deleteTodo: (id: string) => invoke<TodoItem[]>('delete_todo', { id }),
+  clearCompletedTodos: () => invoke<TodoItem[]>('clear_completed_todos'),
+  sortTodosByTime: () => invoke<TodoItem[]>('sort_todos_by_time'),
+  snoozeTodo: (id: string, minutes = 5) => invoke<TodoItem[]>('snooze_todo', { id, minutes }),
+  dismissNotification: (id: string) => invoke<NotificationItem[]>('dismiss_notification', { id }),
+  clearNotifications: () => invoke<NotificationItem[]>('clear_notifications'),
+  markNotificationsRead: () => invoke<NotificationItem[]>('mark_notifications_read'),
+  activateNotification: (
+    id: string,
+    meta?: {
+      app?: string | null;
+      domain?: string | null;
+      launchUrl?: string | null;
+      clickUrl?: string | null;
+      threadId?: string | null;
+      accountIndex?: number | null;
+      senderName?: string | null;
+      emailSubject?: string | null;
+    },
+  ) =>
+    invoke<void>('activate_notification', {
+      id,
+      appName: meta?.app ?? null,
+      domain: meta?.domain ?? null,
+      launchUrl: meta?.launchUrl ?? null,
+      clickUrl: meta?.clickUrl ?? null,
+      threadId: meta?.threadId ?? null,
+      accountIndex: meta?.accountIndex ?? null,
+      senderName: meta?.senderName ?? null,
+      emailSubject: meta?.emailSubject ?? null,
+    }),
+  replyToNotification: (id: string, text: string) =>
+    invoke<NotificationReplyResult>('reply_to_notification', { id, text }),
+  dismissNativeProgress: (id: string) =>
+    invoke<NativeProgressItem[]>('dismiss_native_progress', { id }),
+  focusWindow: (hwnd: number) => invoke<void>('focus_window', { hwnd }),
+  sendMediaCommand: (command: MediaCommand) => invoke<void>('send_media_command', { command }),
+  fetchThumbnailDataUrl: (url: string) =>
+    invoke<string | null>('fetch_thumbnail_data_url', { url }),
+  sendDownloadCommand: (command: DownloadCommand) =>
+    invoke<void>('send_download_command', { command }),
+  dismissBuild: () => invoke<BuildSession | null>('dismiss_build'),
+  onToggleExpand: (cb: () => void) => subscribeVoid('island:toggle-expand', cb),
+  onCollapse: (cb: () => void) => subscribeVoid('island:collapse', cb),
+  onAlert: (cb: (alert: AlertPayload) => void) => subscribe<AlertPayload>('island:alert', cb),
+  onTodosUpdated: (cb: (todos: TodoItem[]) => void) => subscribe<TodoItem[]>('todos:updated', cb),
+  onNotificationsUpdated: (cb: (notifications: NotificationItem[]) => void) =>
+    subscribe<NotificationItem[]>('notifications:updated', cb),
+  onDownloadsUpdated: (cb: (downloads: ChromeDownloadsState) => void) =>
+    subscribe<ChromeDownloadsState>('downloads:updated', cb),
+  onNativeProgressUpdated: (cb: (items: NativeProgressItem[]) => void) =>
+    subscribe<NativeProgressItem[]>('system:progress-update', cb),
+  onMediaSessionsUpdated: (cb: (sessions: MediaSessionItem[]) => void) =>
+    subscribe<MediaSessionItem[]>('media:sessions-updated', cb),
+  onBuildUpdated: (cb: (build: BuildSession | null) => void) =>
+    subscribe<BuildSession | null>('build:updated', cb),
+  onVisibilityChanged: (cb: (visible: boolean) => void) =>
+    subscribe<boolean>('island:visibility-changed', cb),
+  onWake: (cb: () => void) => subscribeVoid('island:wake', cb),
+  onPowerChange: (cb: (state: PowerState) => void) =>
+    subscribe<PowerState>('system:power-change', cb),
+  onGlimpsePreview: (cb: (event: GlimpseEvent) => void) =>
+    subscribe<GlimpseEvent>('glimpse:preview', cb),
+};
+
+export async function initTauriBridge(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  if (!('islandAPI' in window) || !window.islandAPI) {
+    window.islandAPI = tauriIslandAPI;
+  }
+  if (!initialized) {
+    initialized = true;
+    try {
+      cachedGreeting = await invoke<string | null>('get_startup_greeting');
+      welcomePending = (await getAppSettings()).userName === '';
+    } catch {
+      cachedGreeting = null;
+    }
+  }
+}

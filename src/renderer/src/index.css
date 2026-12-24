@@ -1,0 +1,594 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+:root {
+  color-scheme: dark;
+  --island-bg: #000000;
+  --island-card: #0e0e11;
+  --island-track: #0e0e11;
+  --island-surface: #1a1a1e;
+  --island-thumb: #1a1a1e;
+  --text-primary: rgba(255, 255, 255, 0.95);
+  --text-secondary: rgba(255, 255, 255, 0.55);
+  --text-tertiary: rgba(255, 255, 255, 0.32);
+  --ios-blue: #0a84ff;
+  --ios-orange: #ff9f0a;
+  --ios-green: #30d158;
+  --ios-red: #ff453a;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent !important;
+  font-family: 'Inter Variable', 'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  color: var(--text-primary);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.island-shell {
+  background-color: var(--island-bg);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
+}
+
+.island-shell-glimpse {
+  background-color: var(--island-bg);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
+}
+
+.tabular-clock {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+
+.tabular-nums-tight {
+  font-variant-numeric: tabular-nums;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+@layer base {
+  :where(button, input, [tabindex]):focus-visible {
+    outline: 2px solid var(--ios-blue);
+    outline-offset: 2px;
+  }
+}
+
+.island-scroll::-webkit-scrollbar {
+  width: 3px;
+}
+
+.island-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.island-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+}
+
+.island-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.island-time-input::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  .island-shell,
+  .island-shell-glimpse {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+}
+
+@keyframes eq-pulse {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes build-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.84);
+  }
+}
+
+.eq-bar-active {
+  transform-origin: center;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: eq-pulse 0.85s ease-in-out infinite;
+  }
+}
+
+.build-dot-active {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: build-dot-pulse 1.5s ease-in-out infinite;
+  }
+}
+
+@keyframes agBreath {
+  0%,
+  100% {
+    opacity: 0.28;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ag-logo-breath {
+  transform-origin: center;
+  will-change: opacity, transform;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: agBreath 1.7s ease-in-out infinite;
+  }
+}
+
+@keyframes gentleCaretBreath {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.14;
+  }
+}
+
+.caret-breath {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: gentleCaretBreath 1.15s ease-in-out infinite;
+  }
+}
+
+.wheel-fade-mask {
+  mask-image: linear-gradient(to bottom, transparent 0%, black 26%, black 74%, transparent 100%);
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 26%,
+    black 74%,
+    transparent 100%
+  );
+}
+
+@keyframes dl-indeterminate {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 100cqi 0;
+  }
+}
+
+.dl-indeterminate-track {
+  container-type: inline-size;
+}
+
+.dl-indeterminate-bar {
+  width: 32%;
+  animation: dl-indeterminate 1.4s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 8s;
+  }
+}
+
+@keyframes ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.dl-ring-indeterminate {
+  transform-origin: center;
+  animation: ring-spin 1.1s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 6s;
+  }
+}
+
+@keyframes glimpse-arrow-drop {
+  0%,
+  100% {
+    transform: translateY(-2.5px);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(1.8px);
+    opacity: 1;
+  }
+}
+
+@keyframes glimpse-clock-tilt {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-14deg);
+  }
+  42% {
+    transform: rotate(12deg);
+  }
+  64% {
+    transform: rotate(-7deg);
+  }
+  82% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes glimpse-vinyl-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.07);
+  }
+}
+
+.glimpse-dl-arrow {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: glimpse-arrow-drop 1.1s ease-in-out infinite;
+  }
+}
+
+.glimpse-clock-tilt {
+  transform-origin: center;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: glimpse-clock-tilt 0.62s ease-in-out 1;
+  }
+}
+
+.glimpse-ytmusic-pulse {
+  transform-origin: center;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: glimpse-vinyl-pulse 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes matrix-dot-pulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  45% {
+    opacity: 1;
+  }
+}
+
+.matrix-dot {
+  opacity: 0.85;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: matrix-dot-pulse 1.15s ease-in-out infinite;
+  }
+}
+
+.orbital-edge-mask {
+  mask-image:
+    linear-gradient(to bottom, black 0px, transparent 24px),
+    linear-gradient(to top, black 0px, transparent 24px),
+    linear-gradient(to right, black 0px, transparent 24px),
+    linear-gradient(to left, black 0px, transparent 24px);
+  mask-composite: add;
+  -webkit-mask-image:
+    linear-gradient(to bottom, black 0px, transparent 24px),
+    linear-gradient(to top, black 0px, transparent 24px),
+    linear-gradient(to right, black 0px, transparent 24px),
+    linear-gradient(to left, black 0px, transparent 24px);
+  -webkit-mask-composite: source-over;
+  transition: opacity 450ms ease;
+}
+
+.orbital-square {
+  position: absolute;
+  width: 520px;
+  height: 520px;
+  left: 50%;
+  top: 50%;
+  margin-left: -260px;
+  margin-top: -260px;
+}
+
+@keyframes orbital-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbital-undulate {
+  0% {
+    transform: translate3d(0px, -5px, 0) scale(1.03);
+  }
+  28% {
+    transform: translate3d(4px, 6px, 0) scale(1.06);
+  }
+  61% {
+    transform: translate3d(-5px, -6px, 0) scale(1.02);
+  }
+  84% {
+    transform: translate3d(3px, 5px, 0) scale(1.05);
+  }
+  100% {
+    transform: translate3d(-3px, -4px, 0) scale(1.04);
+  }
+}
+
+.orbital-layer-rotate {
+  transform-origin: center;
+  will-change: transform;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: orbital-rotate 14s linear infinite;
+  }
+}
+
+.orbital-layer-undulate {
+  transform-origin: center;
+  will-change: transform;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: orbital-undulate 6.1s ease-in-out infinite alternate;
+  }
+}
+
+/* ---------- Quality presets: Balanced and Extreme (Lite uses none of this) ---------- */
+
+[data-springs] {
+  /* The ShellSpring curve (stiffness 380, damping 27, mass 0.85) sampled over 420ms. */
+  --spring-ease: linear(
+    0, 0.079, 0.249, 0.443, 0.622, 0.767, 0.874, 0.947, 0.992, 1.016, 1.026, 1.028, 1.025, 1.02,
+    1.014, 1.009, 1.006, 1.003, 1.001, 1, 1
+  );
+}
+
+@keyframes swap-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes swap-glide {
+  from {
+    translate: 0 7px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Content enters block by block, 36ms apart. */
+  [data-springs]
+    :is(
+      [data-swap='view'] > * > *,
+      [data-swap='alert'] > * > div,
+      [data-swap='alert'] > * > button > *,
+      [data-swap='glimpse'] > * > * > *
+    ) {
+    animation:
+      swap-fade 160ms ease-out backwards,
+      swap-glide 420ms var(--spring-ease) backwards;
+  }
+
+  [data-springs]
+    :is(
+      [data-swap='view'] > * > :nth-child(2),
+      [data-swap='alert'] > * > button > :nth-child(2),
+      [data-swap='glimpse'] > * > * > :nth-child(2)
+    ) {
+    animation-delay: 36ms;
+  }
+
+  [data-springs]
+    :is(
+      [data-swap='view'] > * > :nth-child(n + 3),
+      [data-swap='alert'] > * > div,
+      [data-swap='alert'] > * > button > :nth-child(n + 3),
+      [data-swap='glimpse'] > * > * > :nth-child(n + 3)
+    ) {
+    animation-delay: 72ms;
+  }
+
+  /* Buttons that Motion already scales carry an inline transform; skip them so presses never stack. */
+  [data-springs]
+    button:not([style*='transform']) {
+    transition:
+      color 150ms ease,
+      background-color 150ms ease,
+      border-color 150ms ease,
+      opacity 150ms ease,
+      scale 420ms var(--spring-ease);
+  }
+
+  [data-springs]
+    button:not([style*='transform'], :disabled):active {
+    scale: 0.96;
+    transition-duration: 150ms, 150ms, 150ms, 150ms, 90ms;
+  }
+}
+
+/* ---------- Extreme: Liquid Glass ---------- */
+
+[data-glass] .island-surface {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+
+  /* text-shadow does not reach icons. */
+  button svg {
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+  }
+
+  /* The shell is the only glass surface: panels, cards and the tab strip paint nothing. */
+  .bg-\[\#0E0E11\],
+  .bg-\[\#000000\] {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+  }
+
+  /* Controls, fields and avatars become light glass instead of dark chips. */
+  .bg-\[\#1A1A1E\],
+  .bg-\[\#1C1C1E\],
+  .bg-\[\#1E1E22\],
+  .bg-black\/45 {
+    background-color: rgba(255, 255, 255, 0.14);
+  }
+
+  :is(button, a):is(.bg-\[\#1A1A1E\], .bg-\[\#1C1C1E\], .bg-\[\#1E1E22\], .bg-black\/45):hover {
+    background-color: rgba(255, 255, 255, 0.22);
+  }
+
+  [role='tab'] > .bg-\[\#1A1A1E\] {
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-top-color: rgba(255, 255, 255, 0.16);
+  }
+
+  /* A menu floats over other text, so it is the one surface that stays smoked. */
+  [role='menu'] {
+    background-color: rgba(20, 23, 30, 0.94);
+  }
+
+  /* Badge cut-out rings were drawn in the old panel colour. */
+  [style*='0px 0px 0px 2px'] {
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45) !important;
+  }
+
+  .border-white\/\[0\.05\],
+  .divide-white\/\[0\.05\] > * {
+    border-color: rgba(255, 255, 255, 0.07);
+  }
+
+  .hover\:bg-white\/\[0\.04\]:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+  }
+
+  /* A popup's own hover wash would draw a second pill inside the glass. */
+  [data-swap='glimpse'] > *:hover {
+    background-color: transparent;
+  }
+
+  /* Dimmed text was tuned for black; over live content it needs more light. */
+  :is(.text-white\/22, .text-white\/24, .text-white\/28, .text-white\/25, .text-white\/30, .text-white\/32, .text-white\/35, .text-white\/38, .text-white\/40):not(:hover) {
+    color: rgba(255, 255, 255, 0.66);
+  }
+
+  :is(
+      .text-white\/45,
+      .text-white\/48,
+      .text-white\/50,
+      .text-white\/55,
+      .text-white\/58,
+      .text-white\/60,
+      .text-white\/65
+    ):not(:hover) {
+    color: rgba(255, 255, 255, 0.8);
+  }
+
+  ::placeholder {
+    color: rgba(255, 255, 255, 0.66);
+  }
+
+  /* Lists dissolve into the glass instead of being cut off at the old card edge. */
+  .island-scroll {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+  }
+
+  /* A list that fits must end before that fade starts. */
+  #panel-inbox .island-scroll {
+    padding-bottom: 8px;
+  }
+}
+
+/* The cover card shows the artwork itself, so its blurred backdrop steps aside. */
+[data-cover-card] .media-inset {
+  display: none;
+}
+
+/* Without that backdrop the dark source pill would vanish into the black panel. */
+[data-cover-card] .media-inset ~ div .bg-black\/45 {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+[data-cover-card] .media-inset ~ div button.bg-black\/45:hover {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+/* ---------- Music effect: waves ---------- */
+
+/* Behind the content and, in Extreme, in front of the glass. */
+.music-waves {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  width: 100%;
+  height: min(100%, 120px);
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+[data-waves] #panel-media :is(.bg-\[\#000000\], .bg-\[\#0E0E11\]) {
+  background-color: transparent;
+}
+
+/* This smoke is the whole effect when WebGL2 or live capture is unavailable. */
+.island-glass {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, #000 18%, rgba(10, 13, 19, 0.6));
+}
+
+/* Window-sized and pinned to the window, so a morph never reallocates it or shifts its pixel grid. */
+.island-glass > canvas {
+  position: absolute;
+  top: -12px;
+  left: calc(50% - 50vw);
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+}
+
+@media (forced-colors: active) {
+  .island-glass {
+    display: none;
+  }
+
+  [data-glass] .island-surface {
+    background-color: Canvas !important;
+  }
+}

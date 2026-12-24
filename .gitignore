@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build output
+out/
+dist/
+dist-renderer/
+dist-setup/
+src-tauri/target/
+src-tauri/gen/
+installer/dist-ui/
+installer/out/
+installer/payload/
+installer/.staging/
+installer/.build/
+
+# Secrets: the update signing key must never be uploaded
+*.key
+*.pem
+.env
+.env.*
+
+# Local files
+*.log
+*.bak*
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

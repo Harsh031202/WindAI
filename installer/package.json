@@ -1,0 +1,8 @@
+{
+  "name": "windai-setup",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Native borderless OLED Windows installer for WindAI",
+  "author": "WindAI",
+  "license": "MIT"
+}
