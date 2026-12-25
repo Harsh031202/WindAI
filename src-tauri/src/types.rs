@@ -311,51 +311,6 @@ pub struct MediaSessionItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GlimpseEvent {
-    pub id: String,
-    pub kind: String,
-    pub title: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub subtitle: Option<String>,
-    pub accent_color: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub thumbnail_url: Option<String>,
-    pub target_tab: String,
-    pub duration_ms: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub media_session_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub notification_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub native_progress_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub playing: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub app_name: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub site_category: Option<ChromeSiteCategory>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub build_step_label: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub avatar_data_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub image_data_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub app_icon_data_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sender_icon_data_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub email_subject: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub email_snippet: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub can_reply: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reply_meta: Option<NotificationReplyMeta>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum MediaCommand {
     PauseOthers {
@@ -381,7 +336,7 @@ pub enum TaskItemStatus {
     Error,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildTaskItem {
     pub id: String,
@@ -404,10 +359,16 @@ pub enum BuildSessionSource {
     Mcp,
     Http,
     TaskMd,
-    Simulator,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BuildAgent {
+    Antigravity,
+    Claude,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildSession {
     pub active: bool,
@@ -424,6 +385,11 @@ pub struct BuildSession {
     pub source: BuildSessionSource,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub antigravity_icon_data_url: Option<String>,
+    pub agent: BuildAgent,
+    /// Needs an answer or an OK before it can go on.
+    pub waiting: bool,
+    /// How many more sessions run besides this one.
+    pub others: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -491,6 +457,7 @@ pub enum AlertPayload {
         timestamp: i64,
         #[serde(skip_serializing_if = "Option::is_none")]
         antigravity_icon_data_url: Option<String>,
+        agent: BuildAgent,
     },
     #[serde(rename = "native_progress", rename_all = "camelCase")]
     NativeProgress {

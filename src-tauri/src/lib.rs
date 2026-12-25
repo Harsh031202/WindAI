@@ -1,22 +1,35 @@
+mod bluetooth;
 mod build_server;
 mod chrome_bridge;
+mod claude_code;
 mod desktop_media_fallback;
+mod file_preview;
+mod file_search;
+mod focus_timer;
 mod glass_capture;
 mod greetings;
 mod icon_resolver;
+mod lyrics;
 mod media_hub;
 mod music_pulse;
 mod notif_suppressor;
 mod notif_watcher;
 mod paths;
+mod pc_stats;
 mod power_monitor;
 mod progress_watcher;
+mod quick_controls;
+mod screen_ripple;
 mod settings;
 mod settings_window;
+mod shelf;
+mod startup;
 mod store;
 mod tray;
 mod types;
 mod updates;
+mod weather;
+mod wifi;
 mod window_focus;
 mod window_physics;
 
@@ -187,11 +200,14 @@ fn enrich_notification(
         return item;
     }
 
-    let lookup_key = item.app_name.as_str();
-    let cached = resolver.get_cached_app_icon(lookup_key);
-    if cached.is_none() {
-        resolver.request_app_icon(lookup_key);
-    }
+    let app_id = item.action_target.as_ref().and_then(|t| t.aumid.as_deref());
+    let cached = match app_id {
+        Some(id) => resolver.sender_icon(id, &item.app_name),
+        None => {
+            resolver.request_app_icon(&item.app_name);
+            resolver.get_cached_app_icon(&item.app_name)
+        }
+    };
     if cached.is_some() {
         item.app_icon_data_url = cached;
     }
@@ -509,10 +525,9 @@ fn update_app_settings(
         state
             .notif_suppressor
             .set_enabled(updated.windai_only_notifications);
-        tray::sync_windai_only_checkmark(updated.windai_only_notifications);
         state
             .chrome_bridge
-            .broadcast_windai_status(updated.windai_only_notifications);
+            .broadcast_windai_status(updated.windai_only_notifications || state.notif_suppressor.is_quiet());
     }
 
     if prev.detect_desktop_players_fallback != updated.detect_desktop_players_fallback {
@@ -555,6 +570,7 @@ fn get_integrations_status(app: tauri::AppHandle, state: State<'_, AppState>) ->
             .to_string_lossy()
             .to_string(),
         antigravity_configured: settings::is_antigravity_mcp_configured(),
+        claude_configured: claude_code::is_connected(),
         mcp_server_path: settings::resolve_mcp_script_path()
             .to_string_lossy()
             .to_string(),
@@ -580,6 +596,11 @@ fn open_path_in_explorer(app: tauri::AppHandle, kind: String) -> bool {
 #[tauri::command]
 fn sync_antigravity_mcp() -> bool {
     settings::sync_antigravity_mcp_config()
+}
+
+#[tauri::command]
+fn set_claude_connected(enabled: bool) -> bool {
+    claude_code::set_connected(enabled)
 }
 
 #[tauri::command]
@@ -1055,10 +1076,30 @@ fn dismiss_build(state: State<'_, AppState>) -> Option<BuildSession> {
     state.build_server.dismiss()
 }
 
+#[tauri::command]
+fn show_next_build(state: State<'_, AppState>) {
+    state.build_server.show_next();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Setup and uninstall change Claude Code's settings through these, then the exe is done.
+    let connect = match std::env::args().nth(1).as_deref() {
+        Some("--connect-claude") => Some(true),
+        Some("--disconnect-claude") => Some(false),
+        _ => None,
+    };
+    if let Some(enabled) = connect {
+        std::process::exit(i32::from(!claude_code::set_connected(enabled)));
+    }
+
+    if !startup::begin() {
+        return;
+    }
+
     let app_started_at = now_ms();
 
+    let mut restarting = false;
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -1113,7 +1154,7 @@ pub fn run() {
                 Arc::clone(&media_hub),
                 Arc::clone(&icon_resolver),
                 Arc::clone(&is_quitting),
-                notif_suppressor.enabled_flag(),
+                notif_suppressor.hiding_flag(),
                 app_started_at,
             );
 
@@ -1136,6 +1177,11 @@ pub fn run() {
                 Arc::new(move |incoming| {
                     if notif_quitting.load(Ordering::Relaxed) || incoming.is_empty() {
                         return;
+                    }
+                    for item in incoming.iter().filter(|n| !n.is_chrome) {
+                        if let Some(id) = item.action_target.as_ref().and_then(|t| t.aumid.as_deref()) {
+                            notif_resolver.await_sender_icon(id, &item.app_name);
+                        }
                     }
                     let (all_notifs, latest_new_opt, changed) = {
                         let Ok(mut list) = notif_store.lock() else {
@@ -1284,6 +1330,9 @@ pub fn run() {
                             }
                         }
 
+                        if notif_handle.state::<AppState>().notif_suppressor.is_quiet() {
+                            return; // the focus timer runs: it waits in the inbox
+                        }
                         tray::ensure_visible_and_wake(&notif_handle);
                         let _ = notif_handle.emit(
                             "island:alert",
@@ -1626,6 +1675,9 @@ pub fn run() {
                         return;
                     }
                     let _ = prog_handle.emit("system:progress-update", &items);
+                    if prog_handle.state::<AppState>().notif_suppressor.is_quiet() {
+                        return;
+                    }
                     for done in newly_completed {
                         tray::ensure_visible_and_wake(&prog_handle);
                         let _ = prog_handle.emit(
@@ -1758,7 +1810,8 @@ pub fn run() {
                             let should_collapse = hb_clone
                                 .lock()
                                 .map(|g| g.focusable && g.has_gained_focus)
-                                .unwrap_or(false);
+                                .unwrap_or(false)
+                                && !wifi::is_reading_panel();
                             if should_collapse {
                                 window_physics::set_window_focusable_impl(
                                     &win_clone,
@@ -1783,6 +1836,12 @@ pub fn run() {
                 });
             }
 
+            let shelf = shelf::Shelf::new();
+            shelf::accept_drops(&handle, &shelf, &hitbox);
+            shelf::watch_clipboard(&handle, &shelf);
+            app.manage(shelf);
+            app.manage(file_search::FileSearch::start());
+
             window_physics::start_cursor_hitbox_poller(
                 handle.clone(),
                 Arc::clone(&hitbox),
@@ -1799,6 +1858,8 @@ pub fn run() {
             progress_watcher.start();
 
             tray::setup_tray(&handle)?;
+            startup::open_when_started_again(&handle);
+            startup::sync();
 
             let alt_space = Shortcut::new(Some(Modifiers::ALT), Code::Space);
             if let Err(err) = app.global_shortcut().register(alt_space) {
@@ -1814,6 +1875,7 @@ pub fn run() {
             set_idle_sleep,
             get_initial_state,
             get_startup_greeting,
+            startup::wait_until_signed_in,
             add_todo,
             update_todo,
             toggle_todo,
@@ -1833,6 +1895,7 @@ pub fn run() {
             fetch_image_data_url,
             send_download_command,
             dismiss_build,
+            show_next_build,
             get_app_settings,
             update_app_settings,
             open_settings_window,
@@ -1840,20 +1903,73 @@ pub fn run() {
             get_integrations_status,
             open_path_in_explorer,
             sync_antigravity_mcp,
+            set_claude_connected,
             log_perf_metric,
             glass_capture::set_extreme_glass_capture,
             glass_capture::capture_pill_backdrop,
             music_pulse::set_music_pulse,
             updates::check_for_update,
             updates::install_update,
+            quick_controls::get_control_state,
+            quick_controls::set_radio,
+            quick_controls::set_brightness,
+            quick_controls::set_volume,
+            quick_controls::get_sound_outputs,
+            quick_controls::set_sound_output,
+            quick_controls::get_app_volumes,
+            quick_controls::set_app_volume,
+            wifi::get_wifi_networks,
+            wifi::connect_wifi,
+            wifi::open_windows_wifi,
+            bluetooth::watch_bluetooth,
+            bluetooth::connect_bluetooth,
+            bluetooth::disconnect_bluetooth,
+            bluetooth::answer_bluetooth,
+            focus_timer::run_focus_timer,
+            pc_stats::get_pc_stats,
+            pc_stats::get_battery,
+            screen_ripple::play_screen_ripple,
+            weather::search_cities,
+            weather::get_weather,
+            lyrics::get_lyrics,
+            shelf::get_shelf,
+            shelf::add_shelf_text,
+            shelf::pin_shelf_item,
+            shelf::remove_shelf_item,
+            shelf::copy_shelf_item,
+            shelf::copy_file,
+            file_search::search_files,
+            file_search::open_found_file,
+            file_search::show_found_file,
+            file_preview::get_file_thumb,
+            file_preview::get_file_preview,
+            file_preview::get_pdf_page,
         ])
         .build(tauri::generate_context!())
         .expect("error while building WindAI Dynamic Island")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(move |app, event| match event {
+            tauri::RunEvent::ExitRequested { code, .. } => {
+                restarting = code == Some(tauri::RESTART_EXIT_CODE);
+            }
+            tauri::RunEvent::Exit => {
                 let state = app.state::<AppState>();
                 state.notif_suppressor.restore_if_owned();
                 glass_capture::set_extreme_glass_capture(app.clone(), false);
+                app.cleanup_before_exit();
+                if restarting {
+                    if let Ok(exe) = std::env::current_exe() {
+                        let _ = std::process::Command::new(exe).args(std::env::args_os().skip(1)).spawn();
+                    }
+                }
+                end_process();
             }
+            _ => {}
         });
+}
+
+/// Once a PDF was drawn, AMD's graphics driver crashes while a process unloads it on a normal exit, and
+/// Windows notes that as a crash of WindAI. This way it is not asked to unload.
+fn end_process() {
+    use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+    let _ = unsafe { TerminateProcess(GetCurrentProcess(), 0) };
 }

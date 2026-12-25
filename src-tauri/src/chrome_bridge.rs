@@ -31,10 +31,6 @@ use crate::types::{
 const BRIDGE_ADDR: &str = "127.0.0.1:48923";
 const MAX_WS_PAYLOAD_BYTES: usize = 256 * 1024;
 const DISCONNECT_CLEAR_MS: u64 = 3000;
-const SIM_DOWNLOAD_ID: i64 = -9001;
-const SIM_TOTAL_BYTES: f64 = 48.5 * 1024.0 * 1024.0;
-const SIM_DURATION_MS: u64 = 6000;
-const SIM_TICK_MS: u64 = 250;
 
 type WebNotificationCb = Arc<dyn Fn(NotificationItem) + Send + Sync>;
 type EnrichResultCb = Arc<
@@ -82,9 +78,6 @@ struct BridgeInner {
     prev_states: HashMap<i64, DownloadState>,
     seen_active_ids: HashSet<i64>,
     dismissed_ids: HashSet<i64>,
-    sim_item: Option<ChromeDownloadItem>,
-    sim_elapsed_ms: u64,
-    sim_generation: u64,
     disconnect_generation: u64,
 }
 
@@ -237,9 +230,6 @@ impl ChromeBridge {
                 prev_states: HashMap::new(),
                 seen_active_ids: HashSet::new(),
                 dismissed_ids: HashSet::new(),
-                sim_item: None,
-                sim_elapsed_ms: 0,
-                sim_generation: 0,
                 disconnect_generation: 0,
             }),
         })
@@ -711,19 +701,9 @@ impl ChromeBridge {
 
         if action == DownloadCommandAction::Dismiss {
             if let Ok(mut g) = self.inner.lock() {
-                if download_id == SIM_DOWNLOAD_ID {
-                    g.sim_generation = g.sim_generation.wrapping_add(1);
-                    g.sim_item = None;
-                } else {
-                    g.dismissed_ids.insert(download_id);
-                }
+                g.dismissed_ids.insert(download_id);
             }
             self.emit_state();
-            return;
-        }
-
-        if download_id == SIM_DOWNLOAD_ID {
-            self.handle_sim_command(action);
             return;
         }
 
@@ -776,171 +756,6 @@ impl ChromeBridge {
                 );
             }
             DownloadCommandAction::Dismiss => {}
-        }
-    }
-
-    pub fn simulate_download(self: &Arc<Self>) {
-        let gen = {
-            let Ok(mut g) = self.inner.lock() else {
-                return;
-            };
-            g.sim_generation = g.sim_generation.wrapping_add(1);
-            let gen = g.sim_generation;
-            g.sim_elapsed_ms = 0;
-            g.sim_item = Some(ChromeDownloadItem {
-                id: SIM_DOWNLOAD_ID,
-                filename: "WindAI-Installer-v2.exe".to_string(),
-                full_path: String::new(),
-                url: "https://releases.windai.app/WindAI-Installer-v2.exe".to_string(),
-                state: DownloadState::InProgress,
-                paused: false,
-                bytes_received: 0.0,
-                total_bytes: SIM_TOTAL_BYTES,
-                progress: 0.0,
-                speed_bps: (5.4_f64 * 1024.0 * 1024.0).round(),
-                eta_sec: Some(6),
-                started_at: now_ms(),
-                finished_at: None,
-                app_icon_data_url: None,
-            });
-            g.prev_states.insert(SIM_DOWNLOAD_ID, DownloadState::InProgress);
-            gen
-        };
-        self.emit_state();
-
-        let bridge = Arc::clone(self);
-        tauri::async_runtime::spawn(async move {
-            loop {
-                tokio::time::sleep(Duration::from_millis(SIM_TICK_MS)).await;
-                if bridge.is_quitting.load(Ordering::Relaxed) {
-                    break;
-                }
-
-                let (state_opt, alert_opt, keep_going) = {
-                    let Ok(mut g) = bridge.inner.lock() else {
-                        break;
-                    };
-                    if g.sim_generation != gen {
-                        break;
-                    }
-                    let Some(cur) = g.sim_item.clone() else {
-                        break;
-                    };
-                    if cur.state != DownloadState::InProgress {
-                        break;
-                    }
-                    if cur.paused {
-                        (None, None, true)
-                    } else {
-                        g.sim_elapsed_ms = (g.sim_elapsed_ms + SIM_TICK_MS).min(SIM_DURATION_MS);
-                        let t = g.sim_elapsed_ms as f64 / SIM_DURATION_MS as f64;
-                        let fraction = if t < 1.0 {
-                            t.powf(0.92).min(0.99)
-                        } else {
-                            1.0
-                        };
-                        let bytes_received = (fraction * SIM_TOTAL_BYTES).round();
-                        let speed_wave = 1.0 + 0.35 * (t * std::f64::consts::PI).sin();
-                        let speed_bps = if t >= 1.0 {
-                            0.0
-                        } else {
-                            (8.2 * 1024.0 * 1024.0 * speed_wave).round()
-                        };
-                        let remaining = (SIM_TOTAL_BYTES - bytes_received).max(0.0);
-                        let eta_sec = if t >= 1.0 {
-                            Some(0)
-                        } else {
-                            Some((remaining / speed_bps.max(1.0)).ceil().max(1.0) as i64)
-                        };
-
-                        if t >= 1.0 {
-                            let finished_at = now_ms();
-                            let completed = ChromeDownloadItem {
-                                id: cur.id,
-                                filename: cur.filename.clone(),
-                                full_path: cur.full_path.clone(),
-                                url: cur.url.clone(),
-                                state: DownloadState::Complete,
-                                paused: false,
-                                bytes_received: SIM_TOTAL_BYTES,
-                                total_bytes: SIM_TOTAL_BYTES,
-                                progress: 100.0,
-                                speed_bps: 0.0,
-                                eta_sec: Some(0),
-                                started_at: cur.started_at,
-                                finished_at: Some(finished_at),
-                                app_icon_data_url: None,
-                            };
-                            let chrome_icon = bridge.icon_resolver.get_cached_app_icon("chrome");
-                            let alert = AlertPayload::Download {
-                                id: format!("dl:{}:{}", completed.id, finished_at),
-                                download_id: completed.id,
-                                filename: completed.filename.clone(),
-                                full_path: completed.full_path.clone(),
-                                total_bytes: completed.total_bytes,
-                                state: DownloadState::Complete,
-                                timestamp: finished_at,
-                                app_icon_data_url: chrome_icon.clone(),
-                            };
-                            g.sim_item = Some(completed);
-                            g.prev_states.insert(SIM_DOWNLOAD_ID, DownloadState::Complete);
-                            (Some(build_state_locked(&g, chrome_icon.as_deref())), Some(alert), false)
-                        } else {
-                            if let Some(ref mut item) = g.sim_item {
-                                item.bytes_received = bytes_received;
-                                item.progress = (fraction * 100.0).round();
-                                item.speed_bps = speed_bps;
-                                item.eta_sec = eta_sec;
-                            }
-                            let chrome_icon = bridge.icon_resolver.get_cached_app_icon("chrome");
-                            (Some(build_state_locked(&g, chrome_icon.as_deref())), None, true)
-                        }
-                    }
-                };
-
-                if let Some(st) = state_opt {
-                    bridge.emit_state_payload(&st);
-                }
-                if let Some(alert) = alert_opt {
-                    let _ = bridge.app.emit("island:alert", &alert);
-                }
-                if !keep_going {
-                    break;
-                }
-            }
-        });
-    }
-
-    fn handle_sim_command(&self, action: DownloadCommandAction) {
-        let changed = {
-            let Ok(mut g) = self.inner.lock() else {
-                return;
-            };
-            let Some(ref mut sim) = g.sim_item else {
-                return;
-            };
-            match action {
-                DownloadCommandAction::Pause if sim.state == DownloadState::InProgress => {
-                    sim.paused = true;
-                    sim.speed_bps = 0.0;
-                    true
-                }
-                DownloadCommandAction::Resume if sim.state == DownloadState::InProgress => {
-                    sim.paused = false;
-                    sim.speed_bps = (8.4_f64 * 1024.0 * 1024.0).round();
-                    true
-                }
-                DownloadCommandAction::Cancel => {
-                    g.sim_generation = g.sim_generation.wrapping_add(1);
-                    g.sim_item = None;
-                    g.prev_states.remove(&SIM_DOWNLOAD_ID);
-                    true
-                }
-                _ => false,
-            }
-        };
-        if changed {
-            self.emit_state();
         }
     }
 
@@ -1583,7 +1398,7 @@ impl ChromeBridge {
                 .prev_states
                 .keys()
                 .copied()
-                .filter(|id| *id != SIM_DOWNLOAD_ID && !incoming_ids.contains(id))
+                .filter(|id| !incoming_ids.contains(id))
                 .collect();
             for old_id in stale_ids {
                 g.prev_states.remove(&old_id);
@@ -1661,13 +1476,6 @@ impl ChromeBridge {
 
 fn build_state_locked(g: &BridgeInner, chrome_icon: Option<&str>) -> ChromeDownloadsState {
     let mut items: Vec<ChromeDownloadItem> = Vec::new();
-    if let Some(ref sim) = g.sim_item {
-        let mut cloned = sim.clone();
-        if cloned.app_icon_data_url.is_none() {
-            cloned.app_icon_data_url = chrome_icon.map(ToOwned::to_owned);
-        }
-        items.push(cloned);
-    }
     for item in &g.chrome_items {
         if !g.dismissed_ids.contains(&item.id) {
             let mut cloned = item.clone();

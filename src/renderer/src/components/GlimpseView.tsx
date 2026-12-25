@@ -15,6 +15,7 @@ import {
   Scissors,
   ShieldCheck,
   SpeakerSimpleSlash,
+  Timer,
   X,
 } from '@phosphor-icons/react';
 import { useResolvedThumbnail } from '@renderer/utils/softBackdrop';
@@ -25,7 +26,7 @@ import type {
   NativeProgressItem,
   NotificationReplyResult,
 } from '@shared/types';
-import { AntigravityLogo } from './AntigravityLogo';
+import { AgentLogo } from './AgentLogo';
 import { AudioWaveform } from './AudioWaveform';
 import { InlineReplyComposer } from './InlineReplyComposer';
 import { MediaSourceBadge } from './MediaSourceBadge';
@@ -191,14 +192,7 @@ function GlimpseBadge({
 
     case 'build_active': {
       const iconUrl = event.appIconDataUrl ?? antigravityIconDataUrl ?? null;
-      if (iconUrl) {
-        return <AntigravityLogo active size={24} iconDataUrl={iconUrl} />;
-      }
-      return (
-        <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[#0A84FF]/[0.16]">
-          <AntigravityLogo active size={16} color="#0A84FF" />
-        </span>
-      );
+      return <AgentLogo agent={event.agent} active size={24} iconDataUrl={iconUrl} />;
     }
 
     case 'task_upcoming':
@@ -217,17 +211,10 @@ function GlimpseBadge({
         </span>
       );
 
-    case 'power_ac':
+    case 'focus_over':
       return (
-        <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[#30D158]/[0.18]">
-          <motion.span
-            initial={reducedMotion ? false : { scale: 0.55, opacity: 0.6 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: 'spring', stiffness: 520, damping: 22 }}
-            className="flex items-center justify-center"
-          >
-            <Lightning size={14} weight="fill" color="#30D158" aria-hidden="true" />
-          </motion.span>
+        <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-[#FF9F0A]/[0.18]">
+          <Timer size={15} weight="fill" color="#FF9F0A" aria-hidden="true" />
         </span>
       );
 
@@ -505,9 +492,9 @@ export function GlimpseView({
   const titleColor =
     event.kind === 'download_start' || event.kind === 'native_progress'
       ? '#0A84FF'
-      : event.kind === 'task_upcoming'
+      : event.kind === 'task_upcoming' || event.kind === 'focus_over'
         ? '#FF9F0A'
-        : event.kind === 'task_completed' || event.kind === 'power_ac'
+        : event.kind === 'task_completed'
           ? '#30D158'
           : event.kind === 'power_battery' || event.kind === 'download_paused'
             ? '#FF9F0A'
@@ -516,6 +503,7 @@ export function GlimpseView({
               : 'rgba(255,255,255,0.95)';
 
   const isNotification = event.kind === 'notification';
+  const isCharging = event.kind === 'power_ac';
   const isGmailNotif =
     isNotification &&
     (event.siteCategory === 'gmail' ||
@@ -569,7 +557,9 @@ export function GlimpseView({
   );
   const widthClass = isNotification
     ? 'w-full'
-    : 'w-[320px]';
+    : isCharging
+      ? 'w-[190px]'
+      : 'w-[320px]';
   const radiusClass = isNotification && (replyOpen || canShowReply) ? 'rounded-[26px]' : 'rounded-full';
 
   return (
@@ -588,7 +578,7 @@ export function GlimpseView({
         }
       }}
       aria-label={`${event.title}${event.subtitle ? ` — ${event.subtitle}` : ''}`}
-      className={`flex ${isNotification ? 'min-h-[54px] py-2.5 pl-3 pr-4' : 'h-[48px] px-3.5'} ${widthClass} cursor-pointer flex-col justify-center ${radiusClass} text-left transition-colors ${
+      className={`flex ${isNotification ? 'min-h-[54px] py-2.5 pl-3 pr-4' : isCharging ? 'h-[42px] px-3.5' : 'h-[48px] px-3.5'} ${widthClass} cursor-pointer flex-col justify-center ${radiusClass} text-left transition-colors ${
         replyOpen ? '' : 'hover:bg-white/[0.04]'
       } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A84FF]`}
     >
@@ -599,17 +589,21 @@ export function GlimpseView({
           animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
           exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
           transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-          className={`flex w-full min-w-0 gap-3 ${canShowReply ? 'items-start' : 'items-center'}`}
+          className={`flex w-full min-w-0 ${isCharging ? 'justify-center gap-[7px]' : 'gap-3'} ${canShowReply ? 'items-start' : 'items-center'}`}
         >
-          <GlimpseBadge
-            event={event}
-            thumbDataUrl={thumbDataUrl}
-            chromeIconDataUrl={chromeIconDataUrl}
-            antigravityIconDataUrl={antigravityIconDataUrl}
-            reducedMotion={prefersReducedMotion}
-          />
+          {isCharging ? (
+            <Lightning size={14} weight="fill" color="#30D158" aria-hidden="true" className="shrink-0" />
+          ) : (
+            <GlimpseBadge
+              event={event}
+              thumbDataUrl={thumbDataUrl}
+              chromeIconDataUrl={chromeIconDataUrl}
+              antigravityIconDataUrl={antigravityIconDataUrl}
+              reducedMotion={prefersReducedMotion}
+            />
+          )}
 
-          <div className="min-w-0 flex-1 leading-tight">
+          <div className={`min-w-0 leading-tight ${isCharging ? '' : 'flex-1'}`}>
             {isNotification && isGmailNotif ? (
               <div className="flex items-center justify-between gap-2.5">
                 <div className="min-w-0 flex-1">
@@ -700,6 +694,10 @@ export function GlimpseView({
                   </motion.button>
                 )}
               </>
+            ) : isCharging ? (
+              <p className="tabular-nums-tight m-0 whitespace-nowrap text-[13px] font-semibold text-white/95">
+                {event.title} <span className="text-[#30D158]">{event.subtitle}</span>
+              </p>
             ) : (
               <>
                 <p
@@ -742,7 +740,10 @@ export function GlimpseView({
           )}
 
           {event.kind === 'build_active' && event.buildStepLabel && (
-            <span className="tabular-nums-tight shrink-0 rounded-full bg-[#0A84FF]/[0.16] px-2 py-0.5 text-[11px] font-semibold leading-none text-[#0A84FF]">
+            <span
+              className="tabular-nums-tight shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold leading-none"
+              style={{ backgroundColor: `${event.accentColor}29`, color: event.accentColor }}
+            >
               {event.buildStepLabel}
             </span>
           )}

@@ -123,6 +123,7 @@ const FALLBACK_DEFAULTS: InstallDefaults = {
   publisher: 'WindAI',
   launchAtStartup: true,
   createDesktopShortcut: true,
+  createStartMenuShortcut: true,
   antigravityDetected: false,
 };
 

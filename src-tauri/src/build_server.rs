@@ -13,10 +13,11 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
 use tokio::net::TcpListener;
 
+use crate::claude_code::{self, ClaudeSessions};
 use crate::icon_resolver::IconResolver;
 use crate::paths::{atomic_write_json, now_ms, user_home_dir};
 use crate::types::{
-    AlertPayload, BuildSession, BuildSessionSource, BuildSessionState, BuildTaskItem,
+    AlertPayload, BuildAgent, BuildSession, BuildSessionSource, BuildSessionState, BuildTaskItem,
     TaskItemStatus,
 };
 
@@ -24,6 +25,11 @@ const BRIDGE_ADDR: &str = "127.0.0.1:48921";
 const MAX_HTTP_BODY_BYTES: usize = 128 * 1024;
 const TASK_SCAN_INTERVAL_MS: u64 = 2500;
 const MCP_PRIORITY_WINDOW_MS: i64 = 5 * 60_000;
+/// Edited files and tool output travel inside Claude Code's hook events.
+const MAX_HOOK_BODY_BYTES: usize = 8 * 1024 * 1024;
+/// How long a finished session stays in front of one that still runs.
+const FINISHED_HOLD_MS: i64 = 15_000;
+const ANTIGRAVITY_KEY: &str = "antigravity";
 
 struct ActiveTaskFile {
     path: PathBuf,
@@ -32,14 +38,19 @@ struct ActiveTaskFile {
 }
 
 struct BuildInner {
-    simulator_session: Option<BuildSession>,
     explicit_session: Option<BuildSession>,
     explicit_updated_at_ms: i64,
     task_session: Option<BuildSession>,
     active_task_file: Option<ActiveTaskFile>,
+    /// What Antigravity shows.
     effective_session: Option<BuildSession>,
+    claude: ClaudeSessions,
+    /// The session the island shows, out of Antigravity's and Claude's.
+    front: Option<String>,
+    /// The user switched to it.
+    pinned: Option<String>,
+    last_sent: Option<BuildSession>,
     last_notified_completion_key: String,
-    sim_generation: u64,
 }
 
 pub struct BuildServer {
@@ -64,6 +75,9 @@ fn make_idle_session(source: BuildSessionSource) -> BuildSession {
         summary: None,
         source,
         antigravity_icon_data_url: None,
+        agent: BuildAgent::Antigravity,
+        waiting: false,
+        others: 0,
     }
 }
 
@@ -87,14 +101,16 @@ impl BuildServer {
             status_file_path,
             brain_dir,
             inner: Mutex::new(BuildInner {
-                simulator_session: None,
                 explicit_session: None,
                 explicit_updated_at_ms: 0,
                 task_session: None,
                 active_task_file: None,
                 effective_session: None,
+                claude: ClaudeSessions::new(),
+                front: None,
+                pinned: None,
+                last_sent: None,
                 last_notified_completion_key: String::new(),
-                sim_generation: 0,
             }),
         });
         server.mirror_to_file(&make_idle_session(BuildSessionSource::Http));
@@ -112,6 +128,10 @@ impl BuildServer {
                 .route("/build/activity", post(handle_activity))
                 .route("/build/complete", post(handle_complete))
                 .route("/build/reset", post(handle_reset))
+                .route(
+                    claude_code::HOOK_PATH,
+                    post(handle_claude_hook).layer(DefaultBodyLimit::max(MAX_HOOK_BODY_BYTES)),
+                )
                 .layer(DefaultBodyLimit::max(MAX_HTTP_BODY_BYTES))
                 .with_state(http_state);
 
@@ -135,24 +155,71 @@ impl BuildServer {
                     break;
                 }
                 watcher_state.scan_recent_task_md();
+                watcher_state.emit_if_changed();
             }
         });
     }
 
     pub fn get_status(&self) -> Option<BuildSession> {
         let icon = self.icon_resolver.get_cached_app_icon("antigravity");
-        self.inner.lock().ok().and_then(|g| {
-            g.effective_session.clone().map(|mut s| {
-                if s.antigravity_icon_data_url.is_none() {
-                    s.antigravity_icon_data_url = icon.clone();
-                }
-                s
-            })
-        })
+        let mut session = pick_front(&mut *self.inner.lock().ok()?, now_ms())?;
+        if session.agent == BuildAgent::Antigravity && session.antigravity_icon_data_url.is_none() {
+            session.antigravity_icon_data_url = icon;
+        }
+        Some(session)
     }
 
+    /// Clears the session in front and leaves the others.
     pub fn dismiss(&self) -> Option<BuildSession> {
-        self.reset_state()
+        let was_claude = self.inner.lock().ok().is_some_and(|mut g| {
+            let front = g.front.clone().unwrap_or_default();
+            g.claude.remove(&front).is_some()
+        });
+        if was_claude {
+            self.emit_updates(None);
+        } else {
+            let _ = self.reset_state();
+        }
+        self.get_status()
+    }
+
+    /// Shows the next session that runs, for when several do.
+    pub fn show_next(&self) {
+        if let Ok(mut g) = self.inner.lock() {
+            pin_next(&mut g);
+        }
+        self.emit_updates(None);
+    }
+
+    fn apply_claude_hook(&self, event: &Value) {
+        let now = now_ms();
+        let alert = {
+            let Ok(mut g) = self.inner.lock() else {
+                return;
+            };
+            if claude_code::apply(&mut g.claude, event, now) {
+                g.pinned = None;
+                event["session_id"]
+                    .as_str()
+                    .and_then(|id| g.claude.get(id))
+                    .and_then(|s| finished_alert(&s.build, now))
+            } else {
+                None
+            }
+        };
+        if alert.is_some() {
+            self.emit_updates(alert);
+        } else {
+            self.emit_if_changed();
+        }
+    }
+
+    /// Hook events come often and time alone can change what is in front, so only real changes go out.
+    fn emit_if_changed(&self) {
+        let now = self.get_status();
+        if self.inner.lock().is_ok_and(|g| g.last_sent != now) {
+            self.emit_updates(None);
+        }
     }
 
     fn reset_state(&self) -> Option<BuildSession> {
@@ -160,8 +227,6 @@ impl BuildServer {
             let Ok(mut g) = self.inner.lock() else {
                 return None;
             };
-            g.sim_generation = g.sim_generation.wrapping_add(1);
-            g.simulator_session = None;
             g.explicit_session = None;
             g.explicit_updated_at_ms = 0;
             g.task_session = None;
@@ -169,120 +234,8 @@ impl BuildServer {
             self.mirror_to_file(&make_idle_session(BuildSessionSource::Http));
             recompute_effective_locked(&mut g, false)
         };
-        self.emit_updates(session.clone(), alert);
+        self.emit_updates(alert);
         session
-    }
-
-    pub fn simulate_build(self: &Arc<Self>) {
-        let gen = {
-            let Ok(mut g) = self.inner.lock() else {
-                return;
-            };
-            g.sim_generation = g.sim_generation.wrapping_add(1);
-            g.sim_generation
-        };
-        let started_at = now_ms();
-        let frames: Vec<(Vec<BuildTaskItem>, &str, BuildSessionState, Option<&str>)> = vec![
-            (
-                vec![
-                    sim_task("sim-1", "Audit borderless shell styles", TaskItemStatus::InProgress),
-                    sim_task("sim-2", "Update BuildTab blue theme", TaskItemStatus::Pending),
-                    sim_task("sim-3", "Verify TypeScript & Vite build", TaskItemStatus::Pending),
-                ],
-                "Thinking...",
-                BuildSessionState::Running,
-                None,
-            ),
-            (
-                vec![
-                    sim_task("sim-1", "Audit borderless shell styles", TaskItemStatus::InProgress),
-                    sim_task("sim-2", "Update BuildTab blue theme", TaskItemStatus::Pending),
-                    sim_task("sim-3", "Verify TypeScript & Vite build", TaskItemStatus::Pending),
-                ],
-                "Calling tool: grep_search",
-                BuildSessionState::Running,
-                None,
-            ),
-            (
-                vec![
-                    sim_task("sim-1", "Audit borderless shell styles", TaskItemStatus::Done),
-                    sim_task("sim-2", "Update BuildTab blue theme", TaskItemStatus::InProgress),
-                    sim_task("sim-3", "Verify TypeScript & Vite build", TaskItemStatus::Pending),
-                ],
-                "Editing BuildTab.tsx",
-                BuildSessionState::Running,
-                None,
-            ),
-            (
-                vec![
-                    sim_task("sim-1", "Audit borderless shell styles", TaskItemStatus::Done),
-                    sim_task("sim-2", "Update BuildTab blue theme", TaskItemStatus::Done),
-                    sim_task("sim-3", "Verify TypeScript & Vite build", TaskItemStatus::InProgress),
-                ],
-                "Running tsc --noEmit",
-                BuildSessionState::Running,
-                None,
-            ),
-            (
-                vec![
-                    sim_task("sim-1", "Audit borderless shell styles", TaskItemStatus::Done),
-                    sim_task("sim-2", "Update BuildTab blue theme", TaskItemStatus::Done),
-                    sim_task("sim-3", "Verify TypeScript & Vite build", TaskItemStatus::InProgress),
-                ],
-                "Verifying build...",
-                BuildSessionState::Running,
-                None,
-            ),
-            (
-                vec![
-                    sim_task("sim-1", "Audit borderless shell styles", TaskItemStatus::Done),
-                    sim_task("sim-2", "Update BuildTab blue theme", TaskItemStatus::Done),
-                    sim_task("sim-3", "Verify TypeScript & Vite build", TaskItemStatus::Done),
-                ],
-                "",
-                BuildSessionState::Done,
-                Some("3 tasks completed"),
-            ),
-        ];
-
-        let server = Arc::clone(self);
-        tauri::async_runtime::spawn(async move {
-            for (idx, (tasks, activity, state, summary)) in frames.into_iter().enumerate() {
-                if idx > 0 {
-                    tokio::time::sleep(Duration::from_millis(2200)).await;
-                }
-                if server.is_quitting.load(Ordering::Relaxed) {
-                    break;
-                }
-                let finished = matches!(state, BuildSessionState::Done | BuildSessionState::Error);
-                let out = {
-                    let Ok(mut g) = server.inner.lock() else {
-                        break;
-                    };
-                    if g.sim_generation != gen {
-                        break;
-                    }
-                    g.simulator_session = Some(BuildSession {
-                        active: true,
-                        session_title: "Dynamic Island Polish".to_string(),
-                        tasks,
-                        live_activity: if activity.is_empty() {
-                            None
-                        } else {
-                            Some(activity.to_string())
-                        },
-                        state,
-                        started_at,
-                        finished_at: if finished { Some(now_ms()) } else { None },
-                        summary: summary.map(ToOwned::to_owned),
-                        source: BuildSessionSource::Simulator,
-                        antigravity_icon_data_url: None,
-                    });
-                    recompute_effective_locked(&mut g, finished)
-                };
-                server.emit_updates(out.0, out.1);
-            }
-        });
     }
 
     fn mirror_to_file(&self, session: &BuildSession) {
@@ -291,7 +244,7 @@ impl BuildServer {
         }
     }
 
-    fn emit_updates(&self, session: Option<BuildSession>, alert: Option<AlertPayload>) {
+    fn emit_updates(&self, alert: Option<AlertPayload>) {
         if self.is_quitting.load(Ordering::Relaxed) {
             return;
         }
@@ -299,16 +252,15 @@ impl BuildServer {
         if icon.is_none() {
             self.icon_resolver.request_app_icon("antigravity");
         }
-        let enriched_session = session.map(|mut s| {
-            if s.antigravity_icon_data_url.is_none() {
-                s.antigravity_icon_data_url = icon.clone();
-            }
-            s
-        });
-        let _ = self.app.emit("build:updated", &enriched_session);
+        let session = self.get_status();
+        if let Ok(mut g) = self.inner.lock() {
+            g.last_sent = session.clone();
+        }
+        let _ = self.app.emit("build:updated", &session);
         if let Some(mut a) = alert {
             if let AlertPayload::Build {
                 ref mut antigravity_icon_data_url,
+                agent: BuildAgent::Antigravity,
                 ..
             } = a
             {
@@ -351,20 +303,21 @@ impl BuildServer {
             summary: None,
             source,
             antigravity_icon_data_url: None,
+            agent: BuildAgent::Antigravity,
+            waiting: false,
+            others: 0,
         };
 
         let (eff, alert) = {
             let Ok(mut g) = self.inner.lock() else {
                 return None;
             };
-            g.sim_generation = g.sim_generation.wrapping_add(1);
-            g.simulator_session = None;
             self.mirror_to_file(&session);
             g.explicit_session = Some(session);
             g.explicit_updated_at_ms = now;
             recompute_effective_locked(&mut g, state != BuildSessionState::Running)
         };
-        self.emit_updates(eff.clone(), alert);
+        self.emit_updates(alert);
         eff
     }
 
@@ -386,6 +339,9 @@ impl BuildServer {
                 summary: None,
                 source,
                 antigravity_icon_data_url: None,
+                agent: BuildAgent::Antigravity,
+                waiting: false,
+                others: 0,
             });
 
             let status = normalize_task_status(payload.get("status").and_then(|v| v.as_str()));
@@ -445,8 +401,6 @@ impl BuildServer {
             base.active = true;
             base.source = source;
 
-            g.sim_generation = g.sim_generation.wrapping_add(1);
-            g.simulator_session = None;
             self.mirror_to_file(&base);
             let became_finished = prev_state == BuildSessionState::Running
                 && matches!(base.state, BuildSessionState::Done | BuildSessionState::Error);
@@ -454,7 +408,7 @@ impl BuildServer {
             g.explicit_updated_at_ms = now;
             recompute_effective_locked(&mut g, became_finished)
         };
-        self.emit_updates(eff.clone(), alert);
+        self.emit_updates(alert);
         eff
     }
 
@@ -481,6 +435,9 @@ impl BuildServer {
                 summary: None,
                 source,
                 antigravity_icon_data_url: None,
+                agent: BuildAgent::Antigravity,
+                waiting: false,
+                others: 0,
             });
             base.active = true;
             base.live_activity = if activity.is_empty() {
@@ -490,14 +447,12 @@ impl BuildServer {
             };
             base.source = source;
 
-            g.sim_generation = g.sim_generation.wrapping_add(1);
-            g.simulator_session = None;
             self.mirror_to_file(&base);
             g.explicit_session = Some(base);
             g.explicit_updated_at_ms = now;
             recompute_effective_locked(&mut g, false)
         };
-        self.emit_updates(eff.clone(), alert);
+        self.emit_updates(alert);
         eff
     }
 
@@ -533,6 +488,9 @@ impl BuildServer {
                     summary,
                     source,
                     antigravity_icon_data_url: None,
+                    agent: BuildAgent::Antigravity,
+                    waiting: false,
+                    others: 0,
                 }
             } else {
                 let mut ex = existing.unwrap();
@@ -554,14 +512,12 @@ impl BuildServer {
                 ex
             };
 
-            g.sim_generation = g.sim_generation.wrapping_add(1);
-            g.simulator_session = None;
             self.mirror_to_file(&next);
             g.explicit_session = Some(next);
             g.explicit_updated_at_ms = now;
             recompute_effective_locked(&mut g, true)
         };
-        self.emit_updates(eff.clone(), alert);
+        self.emit_updates(alert);
         eff
     }
 
@@ -575,8 +531,6 @@ impl BuildServer {
             let finished = normalized.as_ref().is_some_and(|s| {
                 matches!(s.state, BuildSessionState::Done | BuildSessionState::Error)
             });
-            g.sim_generation = g.sim_generation.wrapping_add(1);
-            g.simulator_session = None;
             if let Some(ref s) = normalized {
                 self.mirror_to_file(s);
                 g.explicit_session = Some(s.clone());
@@ -588,7 +542,7 @@ impl BuildServer {
             }
             recompute_effective_locked(&mut g, finished)
         };
-        self.emit_updates(eff.clone(), alert);
+        self.emit_updates(alert);
         eff
     }
 
@@ -665,7 +619,7 @@ impl BuildServer {
             g.task_session = Some(parsed);
             recompute_effective_locked(&mut g, false)
         };
-        self.emit_updates(out.0, out.1);
+        self.emit_updates(out.1);
     }
 }
 
@@ -680,16 +634,11 @@ fn recompute_effective_locked(
         .as_ref()
         .is_some_and(|s| s.active && now - g.explicit_updated_at_ms <= MCP_PRIORITY_WINDOW_MS);
 
-    let next = g
-        .simulator_session
-        .clone()
-        .or_else(|| {
-            if explicit_has_priority {
-                g.explicit_session.clone()
-            } else {
-                g.task_session.clone()
-            }
-        });
+    let next = if explicit_has_priority {
+        g.explicit_session.clone()
+    } else {
+        g.task_session.clone()
+    };
 
     g.effective_session = next.clone();
 
@@ -717,24 +666,82 @@ fn recompute_effective_locked(
             );
             if key != g.last_notified_completion_key {
                 g.last_notified_completion_key = key;
-                alert = Some(AlertPayload::Build {
-                    id: format!("build:{now}"),
-                    title: if n.state == BuildSessionState::Done {
-                        "Task Finished".to_string()
-                    } else {
-                        "Task Failed".to_string()
-                    },
-                    session_title: n.session_title.clone(),
-                    summary: n.summary.clone(),
-                    state: n.state,
-                    timestamp: now,
-                    antigravity_icon_data_url: None,
-                });
+                alert = finished_alert(n, now);
+                g.pinned = None;
             }
         }
     }
 
     (next, alert)
+}
+
+fn finished_alert(session: &BuildSession, now: i64) -> Option<AlertPayload> {
+    let title = match session.state {
+        BuildSessionState::Done => "Task Finished",
+        BuildSessionState::Error => "Task Failed",
+        _ => return None,
+    };
+    Some(AlertPayload::Build {
+        id: format!("build:{now}"),
+        title: title.to_string(),
+        session_title: session.session_title.clone(),
+        summary: session.summary.clone(),
+        state: session.state,
+        timestamp: now,
+        antigravity_icon_data_url: None,
+        agent: session.agent,
+    })
+}
+
+/// Everything that has something to show, with its key.
+fn all_sessions(g: &BuildInner) -> Vec<(&str, &BuildSession)> {
+    let claude = g.claude.iter().map(|(id, s)| (id.as_str(), &s.build));
+    g.effective_session
+        .iter()
+        .map(|s| (ANTIGRAVITY_KEY, s))
+        .chain(claude)
+        .filter(|(_, s)| s.state != BuildSessionState::Idle)
+        .collect()
+}
+
+/// One session is in front and stays there while it runs. Only the user's choice, a question or
+/// a finish changes that, so sessions that run side by side do not take turns on their own.
+fn pick_front(g: &mut BuildInner, now: i64) -> Option<BuildSession> {
+    claude_code::prune(&mut g.claude, now);
+    let all = all_sessions(g);
+    let running = |s: &BuildSession| s.state == BuildSessionState::Running;
+    let picked = all
+        .iter()
+        .max_by_key(|(key, s)| {
+            let just_finished = s.finished_at.is_some_and(|t| now - t < FINISHED_HOLD_MS);
+            let tier = if running(s) && g.pinned.as_deref() == Some(key) {
+                3
+            } else if s.waiting || just_finished {
+                2
+            } else {
+                i32::from(running(s))
+            };
+            (tier, g.front.as_deref() == Some(key), s.finished_at.unwrap_or(s.started_at))
+        })
+        .map(|(key, s)| {
+            let others = all.iter().filter(|(k, o)| k != key && running(o)).count();
+            (key.to_string(), BuildSession { others, ..(*s).clone() })
+        });
+    let (key, session) = picked.unzip();
+    g.front = key;
+    session
+}
+
+fn pin_next(g: &mut BuildInner) {
+    let mut running: Vec<(i64, &str)> = all_sessions(g)
+        .into_iter()
+        .filter(|(_, s)| s.state == BuildSessionState::Running)
+        .map(|(key, s)| (s.started_at, key))
+        .collect();
+    running.sort_unstable();
+    let current = running.iter().position(|(_, key)| g.front.as_deref() == Some(key));
+    let next = running.get(current.map_or(0, |i| (i + 1) % running.len()));
+    g.pinned = next.map(|(_, key)| key.to_string());
 }
 
 fn resolve_source(headers: &HeaderMap, payload: &Value) -> BuildSessionSource {
@@ -765,6 +772,15 @@ async fn handle_reset(State(server): State<Arc<BuildServer>>) -> impl IntoRespon
         StatusCode::OK,
         Json(json!({ "ok": true, "status": make_idle_session(BuildSessionSource::Http) })),
     )
+}
+
+/// Answers with an empty body: Claude Code would read anything else as an instruction.
+async fn handle_claude_hook(
+    State(server): State<Arc<BuildServer>>,
+    Json(event): Json<Value>,
+) -> StatusCode {
+    server.apply_claude_hook(&event);
+    StatusCode::OK
 }
 
 async fn handle_plan(
@@ -815,14 +831,6 @@ async fn handle_legacy_post(
     let source = resolve_source(&headers, &payload);
     let status = server.apply_legacy_post(&payload, source);
     (StatusCode::OK, Json(json!({ "ok": true, "status": status })))
-}
-
-fn sim_task(id: &str, label: &str, status: TaskItemStatus) -> BuildTaskItem {
-    BuildTaskItem {
-        id: id.to_string(),
-        label: label.to_string(),
-        status,
-    }
 }
 
 fn non_empty_str(val: Option<&Value>) -> Option<String> {
@@ -889,7 +897,6 @@ fn normalize_build_session(
         Some("mcp") => BuildSessionSource::Mcp,
         Some("http") => BuildSessionSource::Http,
         Some("task_md") => BuildSessionSource::TaskMd,
-        Some("simulator") => BuildSessionSource::Simulator,
         _ => default_source,
     };
     let now = now_ms();
@@ -926,6 +933,9 @@ fn normalize_build_session(
         summary,
         source,
         antigravity_icon_data_url: None,
+        agent: BuildAgent::Antigravity,
+        waiting: false,
+        others: 0,
     })
 }
 
@@ -1063,5 +1073,65 @@ fn parse_task_markdown(
         summary,
         source: BuildSessionSource::TaskMd,
         antigravity_icon_data_url: None,
+        agent: BuildAgent::Antigravity,
+        waiting: false,
+        others: 0,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn front(g: &mut BuildInner, now: i64) -> (String, usize) {
+        let others = pick_front(g, now).map_or(0, |s| s.others);
+        (g.front.clone().unwrap_or_default(), others)
+    }
+
+    fn hook(g: &mut BuildInner, id: &str, name: &str, now: i64) {
+        let event = json!({ "session_id": id, "hook_event_name": name, "tool_name": "Bash" });
+        if claude_code::apply(&mut g.claude, &event, now) {
+            g.pinned = None;
+        }
+    }
+
+    #[test]
+    fn sessions_side_by_side_do_not_push_each_other_away() {
+        let antigravity = normalize_build_session(
+            &json!({ "sessionTitle": "AG", "startedAt": 1 }),
+            BuildSessionSource::Mcp,
+            None,
+        );
+        let mut g = BuildInner {
+            explicit_session: None,
+            explicit_updated_at_ms: 0,
+            task_session: None,
+            active_task_file: None,
+            effective_session: antigravity,
+            last_notified_completion_key: String::new(),
+            claude: ClaudeSessions::new(),
+            front: None,
+            pinned: None,
+            last_sent: None,
+        };
+        let is = |key: &str, others: usize| (key.to_string(), others);
+        assert_eq!(front(&mut g, 5), is(ANTIGRAVITY_KEY, 0));
+        hook(&mut g, "a", "PreToolUse", 10);
+        hook(&mut g, "b", "PreToolUse", 20);
+        assert_eq!(front(&mut g, 20), is(ANTIGRAVITY_KEY, 2), "stays while it runs");
+        for want in ["a", "b", ANTIGRAVITY_KEY, "a"] {
+            pin_next(&mut g);
+            assert_eq!(front(&mut g, 21), is(want, 2));
+        }
+        hook(&mut g, "b", "PermissionRequest", 30);
+        assert_eq!(front(&mut g, 30), is("b", 2), "a question comes to the front");
+        hook(&mut g, "b", "PostToolUse", 31);
+        assert_eq!(front(&mut g, 31), is("b", 2), "and stays after the answer");
+        hook(&mut g, "a", "Stop", 40);
+        assert_eq!(front(&mut g, 41), is("a", 2), "so does a finish, for a moment");
+        assert_eq!(front(&mut g, 40 + FINISHED_HOLD_MS).0, "b", "then the newest one that runs");
+        g.effective_session = None;
+        hook(&mut g, "b", "SessionEnd", 50);
+        assert_eq!(front(&mut g, 60 + FINISHED_HOLD_MS), is("a", 0));
+    }
 }

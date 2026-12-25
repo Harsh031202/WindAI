@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, PhysicalPosition, PhysicalSize, WebviewWindow};
 
+use crate::shelf::{is_drag_running, DragSpotter};
+
 #[cfg(windows)]
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 #[cfg(windows)]
@@ -21,8 +23,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
-pub const LOGICAL_WINDOW_WIDTH: f64 = 600.0;
-pub const LOGICAL_WINDOW_HEIGHT: f64 = 440.0;
+pub const LOGICAL_WINDOW_WIDTH: f64 = 720.0;
+pub const LOGICAL_WINDOW_HEIGHT: f64 = 560.0;
 const TOP_OFFSET_PX: i32 = 0;
 const TOP_WAKE_STRIP_PX: f64 = 6.0;
 const TOP_WAKE_HALF_WIDTH: f64 = 110.0;
@@ -117,20 +119,37 @@ pub fn apply_borderless_window_styles(window: &WebviewWindow, hitbox: &SharedHit
             &border_none as *const _ as *const c_void,
             std::mem::size_of::<u32>() as u32,
         );
+    }
 
-        // Apply tool-window, non-activating, topmost, layered, and initially click-through styles.
+    restore_window_styles(hitbox);
+    position_top_center(window, hitbox);
+}
+
+/// Tool-window, topmost and layered, and non-activating and click-through unless the island is in use.
+/// Showing a hidden window through Tauri drops these, so it has to run again after that.
+#[cfg(windows)]
+pub fn restore_window_styles(hitbox: &SharedHitbox) {
+    let Ok(state) = hitbox.lock().map(|s| s.clone()) else {
+        return;
+    };
+    if state.hwnd_raw == 0 {
+        return;
+    }
+    let hwnd = hwnd_from_raw(state.hwnd_raw);
+    let mut wanted = WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED;
+    if !state.focusable {
+        wanted |= WS_EX_NOACTIVATE;
+    }
+    if !state.is_inside {
+        wanted |= WS_EX_TRANSPARENT;
+    }
+    let cleared = WS_EX_APPWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT;
+    unsafe {
         let current = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-        let desired = (current & !(WS_EX_APPWINDOW.0 as isize))
-            | (WS_EX_TOOLWINDOW.0 as isize)
-            | (WS_EX_NOACTIVATE.0 as isize)
-            | (WS_EX_TOPMOST.0 as isize)
-            | (WS_EX_LAYERED.0 as isize)
-            | (WS_EX_TRANSPARENT.0 as isize);
-
+        let desired = (current & !(cleared.0 as isize)) | wanted.0 as isize;
         if desired != current {
             let _ = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, desired);
         }
-
         let _ = SetWindowPos(
             hwnd,
             Some(HWND_TOPMOST),
@@ -141,9 +160,10 @@ pub fn apply_borderless_window_styles(window: &WebviewWindow, hitbox: &SharedHit
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
         );
     }
-
-    position_top_center(window, hitbox);
 }
+
+#[cfg(not(windows))]
+pub fn restore_window_styles(_hitbox: &SharedHitbox) {}
 
 #[cfg(not(windows))]
 pub fn apply_borderless_window_styles(_window: &WebviewWindow, _hitbox: &SharedHitbox) {}
@@ -412,6 +432,7 @@ pub fn start_cursor_hitbox_poller(
             let mut last_applied_ignore: Option<bool> = Some(true);
             let mut was_lbutton_down = false;
             let mut was_rbutton_down = false;
+            let mut drag = DragSpotter::default();
 
             while !is_quitting.load(Ordering::Relaxed) {
                 thread::sleep(Duration::from_millis(POLL_INTERVAL_MS));
@@ -428,6 +449,13 @@ pub fn start_cursor_hitbox_poller(
                     was_lbutton_down = false;
                     was_rbutton_down = false;
                     continue;
+                }
+
+                let l_down = (unsafe { GetAsyncKeyState(VK_LBUTTON_CODE) } as u16 & 0x8000) != 0;
+                let r_down = (unsafe { GetAsyncKeyState(VK_RBUTTON_CODE) } as u16 & 0x8000) != 0;
+                // Also while the island is hidden, because a drag brings it out.
+                if let Some(on) = drag.step(l_down || r_down, snapshot.is_inside, is_drag_running) {
+                    let _ = app.emit("shelf:drag", on);
                 }
 
                 let hwnd = hwnd_from_raw(snapshot.hwnd_raw);
@@ -507,8 +535,6 @@ pub fn start_cursor_hitbox_poller(
                 }
 
                 // Detect new left/right mouse button-down edge while cursor is strictly outside the pill.
-                let l_down = (unsafe { GetAsyncKeyState(VK_LBUTTON_CODE) } as u16 & 0x8000) != 0;
-                let r_down = (unsafe { GetAsyncKeyState(VK_RBUTTON_CODE) } as u16 & 0x8000) != 0;
                 let new_down_edge = (!was_lbutton_down && l_down) || (!was_rbutton_down && r_down);
                 was_lbutton_down = l_down;
                 was_rbutton_down = r_down;

@@ -257,7 +257,7 @@ fn activate_telegram_toast(aumid: &str, launch: &str) -> bool {
 }
 
 #[cfg(windows)]
-fn shell_open(target: &str) -> bool {
+pub(crate) fn shell_open(target: &str) -> bool {
     let op = HSTRING::from("open");
     let file = HSTRING::from(target);
     let ret = unsafe {

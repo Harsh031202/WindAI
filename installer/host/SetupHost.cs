@@ -1386,10 +1386,12 @@ namespace WindAISetup
         private const string ManifestFileName = "install-manifest.json";
         private const string Publisher = "WindAI";
         private const string VirtualHostName = "setup.windai.local";
+        private const string StartupArgument = "--startup";
         private const string RunRegPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string UninstallRegPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\WindAI";
         private const string RuleStartMarker = "<!-- WINDAI-ANTIGRAVITY-START -->";
         private const string RuleEndMarker = "<!-- WINDAI-ANTIGRAVITY-END -->";
+        private const string ClaudeHookUrl = "127.0.0.1:48921/claude/hook";
 
         private static readonly string[] FallbackAllowedFiles = new string[]
         {
@@ -1759,6 +1761,48 @@ namespace WindAISetup
             return false;
         }
 
+        private static string ClaudeDir()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
+        }
+
+        private static bool HasClaudeHooks()
+        {
+            try
+            {
+                return File.ReadAllText(Path.Combine(ClaudeDir(), "settings.json"), Encoding.UTF8).Contains(ClaudeHookUrl);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        // windai.exe changes Claude Code's settings itself, the same way as its Connect button.
+        private static bool SetClaudeHooks(string exePath, bool enabled)
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = exePath;
+                psi.Arguments = enabled ? "--connect-claude" : "--disconnect-claude";
+                psi.UseShellExecute = false;
+                using (Process p = Process.Start(psi))
+                {
+                    if (p.WaitForExit(10000))
+                    {
+                        return p.ExitCode == 0;
+                    }
+                    p.Kill();
+                    p.WaitForExit(1500);
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
         private void HandleGetDefaults(string reqId)
         {
             Dictionary<string, object> defaults = new Dictionary<string, object>();
@@ -1821,6 +1865,7 @@ namespace WindAISetup
                 defaults["publisher"] = Publisher;
                 defaults["launchAtStartup"] = false;
                 defaults["createDesktopShortcut"] = false;
+                defaults["createStartMenuShortcut"] = false;
                 defaults["antigravityDetected"] = antigravityConfigured;
                 defaults["manifestFileCount"] = fileCount;
                 defaults["antigravityConfigured"] = antigravityConfigured;
@@ -1841,7 +1886,9 @@ namespace WindAISetup
             defaults["publisher"] = Publisher;
             defaults["launchAtStartup"] = true;
             defaults["createDesktopShortcut"] = true;
+            defaults["createStartMenuShortcut"] = true;
             defaults["antigravityDetected"] = DetectAntigravity();
+            defaults["claudeDetected"] = Directory.Exists(ClaudeDir());
 
             SendResponse(reqId, true, defaults, null);
         }
@@ -2090,6 +2137,7 @@ namespace WindAISetup
                 Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 "WindAI.lnk"
             ));
+            bool startMenuShortcut = File.Exists(StartMenuShortcutPath());
             bool launchAtStartup;
             using (RegistryKey runKey = Registry.CurrentUser.OpenSubKey(RunRegPath))
             {
@@ -2103,8 +2151,10 @@ namespace WindAISetup
                 _targetInstallDir,
                 launchAtStartup,
                 desktopShortcut,
+                startMenuShortcut,
                 enableChrome,
                 enableAntigravity,
+                HasClaudeHooks(),
                 true
             );
             bool ok = GetBool(result, "ok", false);
@@ -2166,8 +2216,10 @@ namespace WindAISetup
 
             bool launchAtStartup = GetBool(options, "launchAtStartup", true);
             bool createDesktopShortcut = GetBool(options, "createDesktopShortcut", true);
+            bool createStartMenuShortcut = GetBool(options, "createStartMenuShortcut", true);
             bool enableChrome = GetBool(options, "enableChrome", true);
             bool enableAntigravity = GetBool(options, "enableAntigravity", false);
+            bool enableClaude = GetBool(options, "enableClaude", false);
 
             _isBusy = true;
             StopChromeDetector();
@@ -2178,8 +2230,10 @@ namespace WindAISetup
                     installDir,
                     launchAtStartup,
                     createDesktopShortcut,
+                    createStartMenuShortcut,
                     enableChrome,
                     enableAntigravity,
+                    enableClaude,
                     false
                 );
                 _isBusy = false;
@@ -2234,8 +2288,10 @@ namespace WindAISetup
             string installDir,
             bool launchAtStartup,
             bool createDesktopShortcut,
+            bool createStartMenuShortcut,
             bool enableChrome,
             bool enableAntigravity,
+            bool enableClaude,
             bool isUpdate
         )
         {
@@ -2245,6 +2301,7 @@ namespace WindAISetup
             string chromeBridgePath = Path.Combine(fullInstallDir, "chrome-island-bridge");
             string tempPayloadPath = Path.Combine(_runtimeDir, "payload.7z");
             bool antigravityConfigured = false;
+            bool claudeConfigured = false;
 
             try
             {
@@ -2362,6 +2419,13 @@ namespace WindAISetup
                     SendProgress("antigravity", 92, "Connecting Antigravity MCP & Rules...", "Connected");
                 }
 
+                // WindAI works without it, so a settings file it cannot change does not stop the setup.
+                if (enableClaude)
+                {
+                    SendProgress("claude", 93, "Connecting Claude Code...", "Updating its settings");
+                    claudeConfigured = SetClaudeHooks(exePath, true);
+                }
+
                 // The token, clipboard and detector only serve the "connect Chrome" screen,
                 // and the detector would hold the port WindAI needs.
                 string installToken = string.Empty;
@@ -2394,7 +2458,7 @@ namespace WindAISetup
                     manifestDirs
                 );
 
-                SendProgress("shortcuts", 95, "Creating shortcuts & system entry...", "Start Menu & Windows integration");
+                SendProgress("shortcuts", 95, "Creating shortcuts & system entry...", "Windows integration");
                 int estimatedSizeKb = ComputeManifestFilesSizeKb(fullInstallDir, manifestFiles);
                 CreateShortcutsAndRegistration(
                     fullInstallDir,
@@ -2402,7 +2466,8 @@ namespace WindAISetup
                     uninstallExePath,
                     estimatedSizeKb,
                     launchAtStartup,
-                    createDesktopShortcut
+                    createDesktopShortcut,
+                    createStartMenuShortcut
                 );
 
                 if (enableChrome && !isUpdate)
@@ -2420,6 +2485,7 @@ namespace WindAISetup
                 ok["exePath"] = exePath;
                 ok["chromeBridgePath"] = chromeBridgePath;
                 ok["antigravityConfigured"] = antigravityConfigured;
+                ok["claudeConfigured"] = claudeConfigured;
                 ok["chromeEnabled"] = enableChrome;
                 return ok;
             }
@@ -2540,6 +2606,13 @@ namespace WindAISetup
                 StopRunningWindAI(fullInstallDir);
                 Thread.Sleep(150);
                 SendProgress("closing", 15, "Closing WindAI...", "File handles released");
+
+                // Needs windai.exe, so it comes before the files go.
+                if (HasClaudeHooks())
+                {
+                    SendProgress("claude", 15, "Disconnecting Claude Code...", "Its other settings are kept");
+                    SetClaudeHooks(Path.Combine(fullInstallDir, ExeName), false);
+                }
 
                 // Step 2 (15% -> 72%): Manifest-only file deletion (never recursive delete on installDir)
                 Dictionary<string, object> manifest = TryReadManifest(fullInstallDir);
@@ -3131,15 +3204,41 @@ namespace WindAISetup
             return false;
         }
 
+        private static string StartMenuShortcutPath()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                @"Microsoft\Windows\Start Menu\Programs\WindAI.lnk"
+            );
+        }
+
+        /// <summary>WindAI adds this task itself, for an early start; the name is the one in startup.rs.</summary>
+        private static void RemoveStartupTask()
+        {
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+            psi.Arguments = "/delete /f /tn \"WindAI start for " + Environment.UserName + "\"";
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            using (Process p = Process.Start(psi))
+            {
+                p.WaitForExit(10000);
+            }
+        }
+
         private static void RemoveShortcutsAndRegistry()
         {
             try
             {
-                string startMenuShortcut = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    @"Microsoft\Windows\Start Menu\Programs\WindAI.lnk"
-                );
-                TryDeleteFileWithRetry(startMenuShortcut, 2);
+                TryDeleteFileWithRetry(StartMenuShortcutPath(), 2);
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                RemoveStartupTask();
             }
             catch
             {
@@ -3694,16 +3793,21 @@ namespace WindAISetup
             string uninstallExePath,
             int estimatedSizeKb,
             bool launchAtStartup,
-            bool createDesktopShortcut
+            bool createDesktopShortcut,
+            bool createStartMenuShortcut
         )
         {
-            string startMenuDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                @"Microsoft\Windows\Start Menu\Programs"
-            );
-            Directory.CreateDirectory(startMenuDir);
-            string startMenuShortcut = Path.Combine(startMenuDir, "WindAI.lnk");
-            CreateShortcut(startMenuShortcut, exePath, installDir, "WindAI");
+            string startMenuShortcut = StartMenuShortcutPath();
+            if (createStartMenuShortcut)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(startMenuShortcut));
+                CreateShortcut(startMenuShortcut, exePath, installDir, "WindAI");
+            }
+            else
+            {
+                // Earlier versions always made one.
+                TryDeleteFileWithRetry(startMenuShortcut, 2);
+            }
 
             string desktopShortcut = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
@@ -3720,7 +3824,7 @@ namespace WindAISetup
                 {
                     if (launchAtStartup)
                     {
-                        runKey.SetValue("WindAI", "\"" + exePath + "\"", RegistryValueKind.String);
+                        runKey.SetValue("WindAI", "\"" + exePath + "\" " + StartupArgument, RegistryValueKind.String);
                     }
                     else
                     {

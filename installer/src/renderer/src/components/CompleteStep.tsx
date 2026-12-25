@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react';
-import { CheckCircle, FolderOpen, PuzzlePiece } from '@phosphor-icons/react';
+import { CheckCircle, FolderOpen, PuzzlePiece, WarningCircle } from '@phosphor-icons/react';
 import type { InstallResult } from '@shared/types';
 import { APPLE_EASE } from '../motion';
 
@@ -8,6 +8,7 @@ export type ChromeSetupStatus = 'disabled' | 'connected' | 'skipped';
 interface CompleteStepProps {
   result: InstallResult;
   chromeStatus: ChromeSetupStatus;
+  claudeWanted: boolean;
   onOpenFolder: (targetPath: string) => void;
   onClose: () => void;
   onLaunch: () => void;
@@ -16,6 +17,7 @@ interface CompleteStepProps {
 export function CompleteStep({
   result,
   chromeStatus,
+  claudeWanted,
   onOpenFolder,
   onClose,
   onLaunch,
@@ -112,6 +114,32 @@ export function CompleteStep({
             <span className="shrink-0 text-[10.5px] font-medium text-white/42">
               Restart once
             </span>
+          </div>
+        )}
+
+        {/* Row: Claude Code */}
+        {claudeWanted && (
+          <div className="flex items-center gap-2.5 pt-0.5">
+            {result.claudeConfigured ? (
+              <CheckCircle
+                size={16}
+                weight="fill"
+                className="shrink-0 text-[#30D158]"
+                aria-hidden="true"
+              />
+            ) : (
+              <WarningCircle
+                size={16}
+                weight="fill"
+                className="shrink-0 text-[#FF9F0A]"
+                aria-hidden="true"
+              />
+            )}
+            <p className="m-0 truncate text-[12.5px] font-semibold text-white/92">
+              {result.claudeConfigured
+                ? 'Claude Code connected'
+                : 'Claude Code not connected. Try it in WindAI Settings'}
+            </p>
           </div>
         )}
 

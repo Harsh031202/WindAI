@@ -14,10 +14,12 @@ import {
 } from '@phosphor-icons/react';
 import { AnimatePresence, motion, type PanInfo } from 'motion/react';
 import { ISLAND_SPRING } from '@renderer/motion';
+import { useLyrics } from '@renderer/hooks/useLyrics';
 import { useMediaStore } from '@renderer/store/mediaStore';
 import type { MediaCommand, MediaSessionItem } from '@shared/types';
 import { useResolvedThumbnail } from '@renderer/utils/softBackdrop';
 import { AudioWaveform } from './AudioWaveform';
+import { LyricsView } from './LyricsView';
 import { MediaProgressBar } from './MediaProgressBar';
 
 interface MediaPanelProps {
@@ -28,6 +30,7 @@ interface MediaPanelProps {
   accentColor: string;
   /** Sharp cover beside the title instead of the blurred full-panel artwork. */
   coverCard: boolean;
+  showLyrics: boolean;
   bridgeConnected: boolean;
   chromeMediaCount: number;
   onCommand: (command: MediaCommand) => void;
@@ -39,14 +42,14 @@ const TRACK_SPRING = {
   damping: 34,
 };
 
-function MediaCover({ thumbnailUrl }: { thumbnailUrl: string }) {
+function MediaCover({ thumbnailUrl, small }: { thumbnailUrl: string; small: boolean }) {
   const src = useResolvedThumbnail(thumbnailUrl);
   const [wide, setWide] = useState(() => thumbnailUrl.includes('ytimg.com'));
   return (
     <div
-      className={`media-cover relative flex h-[104px] shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-white/[0.08] ${
-        wide ? 'aspect-video' : 'aspect-square'
-      }`}
+      className={`media-cover relative flex shrink-0 items-center justify-center overflow-hidden bg-white/[0.08] ${
+        small ? 'h-9 rounded-[9px]' : 'h-[104px] rounded-[14px]'
+      } ${wide ? 'aspect-video' : 'aspect-square'}`}
     >
       <Waveform size={26} weight="duotone" className="text-white/55" aria-hidden="true" />
       {src && (
@@ -63,7 +66,7 @@ function MediaCover({ thumbnailUrl }: { thumbnailUrl: string }) {
       )}
       <div
         aria-hidden="true"
-        className="absolute inset-0 rounded-[14px] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)]"
+        className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)]"
       />
     </div>
   );
@@ -76,6 +79,7 @@ export function MediaPanel({
   orbitalEdgeUrl,
   accentColor,
   coverCard,
+  showLyrics,
   bridgeConnected,
   chromeMediaCount,
   onCommand,
@@ -101,6 +105,8 @@ export function MediaPanel({
   const activeIndex = rawIndex >= 0 ? rawIndex : 0;
   const activeSession: MediaSessionItem | null = effectiveSessions[activeIndex] ?? null;
   const isActivePlaying = isActive && Boolean(activeSession && activeSession.status === 'playing');
+
+  const lyrics = useLyrics(activeSession, isActive && showLyrics);
 
   const [heartPopMap, setHeartPopMap] = useState<Record<string, number>>({});
 
@@ -260,7 +266,7 @@ export function MediaPanel({
             }
             aria-label="Pause all other playing media sources"
             title="Pause background players"
-            className={`absolute top-3 ${coverCard ? 'right-14' : 'left-4'} z-20 inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/12 px-2 py-0.5 text-[11px] font-medium text-white/95 transition-colors hover:bg-white/20`}
+            className={`absolute top-3 ${coverCard || lyrics ? 'right-14' : 'left-4'} z-20 inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/12 px-2 py-0.5 text-[11px] font-medium text-white/95 transition-colors hover:bg-white/20`}
           >
             <SpeakerSimpleSlash size={12} weight="fill" aria-hidden="true" />
             <span>Solo</span>
@@ -311,6 +317,7 @@ export function MediaPanel({
             const isSelected = session.id === activeSession.id;
             const isPlaying = session.status === 'playing';
             const coverUrl = coverCard ? session.thumbnailUrl : null;
+            const words = isSelected ? lyrics : null;
 
             return (
               <div
@@ -318,35 +325,38 @@ export function MediaPanel({
                 aria-hidden={!isSelected}
                 className="flex h-full w-full shrink-0 flex-col justify-between px-5 pt-4 pb-2"
               >
-                {/* Metadata Block: beside the cover, or centered without one */}
-                <div
-                  className={
-                    coverUrl
-                      ? 'flex items-center gap-4'
-                      : `mx-auto pt-0.5 text-center ${
-                          activePlayingCount >= 2 ? 'max-w-[64%]' : 'max-w-[78%]'
-                        }`
-                  }
-                >
-                  {coverUrl && <MediaCover thumbnailUrl={coverUrl} />}
-                  {!backdropUrl && session.hasTimeline === false && session.appIconDataUrl && (
-                    <img
-                      src={session.appIconDataUrl}
-                      alt=""
-                      aria-hidden="true"
-                      draggable={false}
-                      className="mx-auto mb-2 h-[46px] w-[46px] rounded-[12px] object-contain select-none"
-                    />
-                  )}
-                  <div className="min-w-0">
-                    <p className={`m-0 ${coverUrl ? 'line-clamp-2' : 'truncate'} text-[15px] font-semibold leading-tight tracking-[-0.02em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]`}>
-                      {session.title || session.sourceLabel}
-                    </p>
-                    <p className="m-0 mt-0.5 truncate text-[12.5px] font-medium leading-tight text-white/85 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
-                      {session.artist || session.sourceLabel}
-                      {session.statusNote ? ` · ${session.statusNote}` : ''}
-                    </p>
+                {/* Metadata Block: beside the cover, or centered without one. Lyrics take its lower part. */}
+                <div className={coverUrl || words ? 'relative h-[104px] shrink-0' : undefined}>
+                  <div
+                    className={
+                      coverUrl
+                        ? `flex items-center ${words ? 'gap-[11px] pr-8' : 'gap-4'}`
+                        : `mx-auto pt-0.5 text-center ${
+                            activePlayingCount >= 2 ? 'max-w-[64%]' : 'max-w-[78%]'
+                          }`
+                    }
+                  >
+                    {coverUrl && <MediaCover thumbnailUrl={coverUrl} small={words !== null} />}
+                    {!backdropUrl && session.hasTimeline === false && session.appIconDataUrl && (
+                      <img
+                        src={session.appIconDataUrl}
+                        alt=""
+                        aria-hidden="true"
+                        draggable={false}
+                        className="mx-auto mb-2 h-[46px] w-[46px] rounded-[12px] object-contain select-none"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className={`m-0 ${coverUrl && !words ? 'line-clamp-2' : 'truncate'} ${words ? 'text-[13.5px]' : 'text-[15px]'} font-semibold leading-tight tracking-[-0.02em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]`}>
+                        {session.title || session.sourceLabel}
+                      </p>
+                      <p className={`m-0 mt-0.5 truncate ${words ? 'text-[12px]' : 'text-[12.5px]'} font-medium leading-tight text-white/85 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]`}>
+                        {session.artist || session.sourceLabel}
+                        {session.statusNote ? ` · ${session.statusNote}` : ''}
+                      </p>
+                    </div>
                   </div>
+                  {words && <LyricsView lyrics={words} session={session} accentColor={accentColor} />}
                 </div>
 
                 {/* Middle Row: Isolated 1 Hz Memoized Scrubber */}

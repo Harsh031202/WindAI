@@ -18,6 +18,7 @@ function StageEmblem({ stage }: { stage: InstallProgress['stage'] }) {
     case 'closing':
       return <Power size={26} weight="fill" className="text-[#FF453A]" aria-hidden="true" />;
     case 'antigravity':
+    case 'claude':
       return <Broom size={26} weight="fill" className="text-[#FF453A]" aria-hidden="true" />;
     case 'shortcuts':
       return <LinkBreak size={26} weight="fill" className="text-[#FF453A]" aria-hidden="true" />;

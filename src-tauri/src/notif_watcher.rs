@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
@@ -185,13 +185,12 @@ fn norm_dedup_key_part(raw: &str, max_chars: usize) -> String {
 pub struct NotificationWatcher {
     app_started_at: i64,
     is_quitting: Arc<AtomicBool>,
-    windai_only: Arc<AtomicBool>,
+    hiding_banners: Arc<AtomicBool>,
     notif_suppressor: Arc<NotifSuppressor>,
     on_new: OnNotificationsCb,
     seen_signatures: Mutex<HashSet<(i64, i64, u64)>>,
     initialized_snapshot: AtomicBool,
     recent_hashes: Mutex<HashMap<String, i64>>,
-    mock_idx: AtomicUsize,
     uia_thread_id: Arc<AtomicU32>,
     wal_stop_tx: Mutex<Option<mpsc::Sender<()>>>,
 }
@@ -203,17 +202,16 @@ impl NotificationWatcher {
         notif_suppressor: Arc<NotifSuppressor>,
         on_new: OnNotificationsCb,
     ) -> Arc<Self> {
-        let windai_only = notif_suppressor.enabled_flag();
+        let hiding_banners = notif_suppressor.hiding_flag();
         Arc::new(Self {
             app_started_at,
             is_quitting,
-            windai_only,
+            hiding_banners,
             notif_suppressor,
             on_new,
             seen_signatures: Mutex::new(HashSet::new()),
             initialized_snapshot: AtomicBool::new(false),
             recent_hashes: Mutex::new(HashMap::new()),
-            mock_idx: AtomicUsize::new(0),
             uia_thread_id: Arc::new(AtomicU32::new(0)),
             wal_stop_tx: Mutex::new(None),
         })
@@ -268,88 +266,6 @@ impl NotificationWatcher {
                         windows::Win32::Foundation::LPARAM(0),
                     );
                 }
-            }
-        }
-    }
-
-    pub fn create_mock_chrome_notification(&self) -> NotificationItem {
-        let idx = self.mock_idx.fetch_add(1, Ordering::Relaxed) % 2;
-        let ts = now_ms();
-        if idx == 0 {
-            let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FF453A"/><stop offset="100%" stop-color="#FF9F0A"/></linearGradient></defs><rect width="96" height="96" rx="18" fill="url(#g)"/><polygon points="39,30 39,66 67,48" fill="#ffffff" fill-opacity="0.95"/></svg>"##;
-            let thumb = format!("data:image/svg+xml;base64,{}", BASE64.encode(svg.as_bytes()));
-            NotificationItem {
-                id: format!("mock-chrome:{ts}:0"),
-                wpn_id: None,
-                app_name: "YouTube".to_string(),
-                title: "MKBHD: Smartphone Awards 2026!".to_string(),
-                body: "Uploaded a new video · Best Camera, Battery & Overall Pick".to_string(),
-                timestamp: ts,
-                read: false,
-                source: "mock".to_string(),
-                is_chrome: true,
-                site_domain: Some("youtube.com".to_string()),
-                site_icon_url: None,
-                site_category: ChromeSiteCategory::Youtube,
-                thumbnail_base64: Some(thumb.clone()),
-                image_data_url: Some(thumb),
-                avatar_data_url: None,
-                app_icon_data_url: None,
-                sender_icon_data_url: None,
-                email_subject: None,
-                email_snippet: None,
-                click_url: Some("https://www.youtube.com".to_string()),
-                thread_id: None,
-                account_index: None,
-                sender_name: None,
-                can_reply: None,
-                reply_meta: None,
-                action_target: Some(NotificationActionTarget {
-                    kind: Some(NotificationActionKind::ChromeWeb),
-                    tab_id: None,
-                    url: Some("https://www.youtube.com".to_string()),
-                    origin: Some("https://www.youtube.com".to_string()),
-                    aumid: None,
-                    process_name: Some("chrome.exe".to_string()),
-                    exe_path: None,
-                }),
-            }
-        } else {
-            NotificationItem {
-                id: format!("mock-chrome:{ts}:1"),
-                wpn_id: None,
-                app_name: "Gmail".to_string(),
-                title: "Alex Chen".to_string(),
-                body: "Design Review Feedback Ready - \"The new notification glimpse feels super snappy.\"".to_string(),
-                timestamp: ts,
-                read: false,
-                source: "mock".to_string(),
-                is_chrome: true,
-                site_domain: Some("mail.google.com".to_string()),
-                site_icon_url: None,
-                site_category: ChromeSiteCategory::Gmail,
-                thumbnail_base64: None,
-                image_data_url: None,
-                avatar_data_url: None,
-                app_icon_data_url: None,
-                sender_icon_data_url: None,
-                email_subject: Some("Design Review Feedback Ready".to_string()),
-                email_snippet: Some(r#""The new notification glimpse feels super snappy.""#.to_string()),
-                click_url: Some("https://mail.google.com/mail/u/0/#inbox".to_string()),
-                thread_id: None,
-                account_index: Some(0),
-                sender_name: Some("Alex Chen".to_string()),
-                can_reply: None,
-                reply_meta: None,
-                action_target: Some(NotificationActionTarget {
-                    kind: Some(NotificationActionKind::ChromeWeb),
-                    tab_id: None,
-                    url: Some("https://mail.google.com".to_string()),
-                    origin: Some("https://mail.google.com".to_string()),
-                    aumid: None,
-                    process_name: Some("chrome.exe".to_string()),
-                    exe_path: None,
-                }),
             }
         }
     }
@@ -1019,7 +935,7 @@ impl IUIAutomationEventHandler_Impl for ToastEventHandler_Impl {
             action_target: Some(action_target),
         };
 
-        if self.watcher.windai_only.load(Ordering::Relaxed) {
+        if self.watcher.hiding_banners.load(Ordering::Relaxed) {
             hide_toast_window_if_safe(&self.uia, el);
         }
 
@@ -2073,7 +1989,7 @@ fn infer_process_name_from_app(app_name: &str) -> Option<String> {
     Some(name.to_string())
 }
 
-fn format_app_name(raw: &str) -> String {
+pub fn format_app_name(raw: &str) -> String {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return "Windows".to_string();
@@ -2082,7 +1998,7 @@ fn format_app_name(raw: &str) -> String {
     let known: &[(&[&str], &str)] = &[
         (&["screensketch", "snipping"], "Snipping Tool"),
         (
-            &["securityandmaintenance", "windowsdefender", "sechealthui"],
+            &["securityandmaintenance", "securitycenter", "windows.defender", "sechealthui"],
             "Windows Security",
         ),
         (&["microsoft.windows.explorer"], "File Explorer"),
@@ -2110,6 +2026,8 @@ fn format_app_name(raw: &str) -> String {
 
     if let Some((pkg, _)) = trimmed.split_once('!') {
         let base = pkg.split('_').next().unwrap_or(pkg);
+        // "LocalSend.App" is LocalSend.
+        let base = base.strip_suffix(".App").unwrap_or(base);
         let cand = base.rsplit('.').next().unwrap_or(base);
         let mut spaced = String::new();
         let chars: Vec<char> = cand.chars().collect();

@@ -9,7 +9,7 @@ import {
 } from '@phosphor-icons/react';
 import { formatBytes } from '@renderer/utils/time';
 import type { AlertPayload, DownloadCommand } from '@shared/types';
-import { AntigravityLogo } from './AntigravityLogo';
+import { AgentLogo } from './AgentLogo';
 import { SiteBadge } from './SiteBadge';
 
 interface AlertViewProps {
@@ -192,8 +192,8 @@ export function AlertView({
           onClick={onOpenContext}
           className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-left outline-none"
         >
-          {agIcon ? (
-            <AntigravityLogo iconDataUrl={agIcon} size={28} />
+          {agIcon || alert.agent === 'claude' ? (
+            <AgentLogo agent={alert.agent} iconDataUrl={agIcon} size={28} />
           ) : (
             <span
               className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full ${

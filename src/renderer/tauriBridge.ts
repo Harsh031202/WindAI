@@ -5,21 +5,35 @@ import type {
   AddTodoInput,
   AlertPayload,
   AppSettings,
+  AppVolume,
+  BluetoothAround,
+  BluetoothCode,
   BuildSession,
   ChromeDownloadsState,
+  City,
+  ControlState,
   DownloadCommand,
-  GlimpseEvent,
   InitialIslandState,
   IntegrationsStatus,
   IslandAPI,
+  LyricsText,
   MediaCommand,
   MediaSessionItem,
   NativeProgressItem,
   NotificationItem,
   NotificationReplyResult,
+  PcStats,
   PowerState,
+  FilePreview,
+  FoundFile,
+  SearchResults,
+  ShelfHover,
+  ShelfItem,
+  SoundOutput,
   TodoItem,
   UpdateTodoInput,
+  Weather,
+  WifiNetworks,
 } from '@shared/types';
 
 function subscribe<T>(eventName: string, callback: (payload: T) => void): () => void {
@@ -114,6 +128,11 @@ export function onSettingsUpdated(callback: (settings: AppSettings) => void): ()
   return subscribe<AppSettings>('settings:updated', callback);
 }
 
+/** Resolves when it is time for the greeting. */
+export function waitUntilSignedIn(): Promise<void> {
+  return invoke<void>('wait_until_signed_in');
+}
+
 export function previewStartupGreeting(userName: string): Promise<string | null> {
   return invoke<string | null>('preview_startup_greeting', { userName });
 }
@@ -134,6 +153,15 @@ export function syncAntigravityMcp(): Promise<boolean> {
   return invoke<boolean>('sync_antigravity_mcp');
 }
 
+/** Adds WindAI's hooks to Claude Code's settings, or takes them out. False means nothing changed. */
+export function setClaudeConnected(enabled: boolean): Promise<boolean> {
+  return invoke<boolean>('set_claude_connected', { enabled });
+}
+
+export function showNextBuild(): Promise<void> {
+  return invoke('show_next_build');
+}
+
 /** Turns live capture on or off. False means Windows refused, so nothing may be captured. */
 export function setExtremeGlassCapture(enabled: boolean): Promise<boolean> {
   return invoke<boolean>('set_extreme_glass_capture', { enabled }).catch(() => false);
@@ -141,12 +169,13 @@ export function setExtremeGlassCapture(enabled: boolean): Promise<boolean> {
 
 /** Half-size BGRA pixels of a physical-pixel screen rect, after an 8-byte `[w, h]` header (alone if unchanged). */
 export function capturePillBackdrop(
+  surface: number,
   x: number,
   y: number,
   w: number,
   h: number,
 ): Promise<ArrayBuffer> {
-  return invoke<ArrayBuffer>('capture_pill_backdrop', { x, y, w, h });
+  return invoke<ArrayBuffer>('capture_pill_backdrop', { surface, x, y, w, h });
 }
 
 /** Follows the sound of these programs (exe names without ".exe"); an empty list stops listening. */
@@ -193,6 +222,198 @@ export function trackWindowOrigin(callback: (origin: { x: number; y: number }) =
     live = false;
     offs.forEach((off) => off());
   };
+}
+
+export function getControlState(): Promise<ControlState> {
+  return invoke<ControlState>('get_control_state');
+}
+
+export function setRadio(kind: 'wifi' | 'bluetooth', on: boolean): Promise<void> {
+  return invoke<void>('set_radio', { kind, on });
+}
+
+export function setBrightness(percent: number): Promise<void> {
+  return invoke<void>('set_brightness', { percent });
+}
+
+export function setVolume(percent: number): Promise<void> {
+  return invoke<void>('set_volume', { percent });
+}
+
+/** Everything that can play sound right now. */
+export function getSoundOutputs(): Promise<SoundOutput[]> {
+  return invoke<SoundOutput[]>('get_sound_outputs');
+}
+
+export function setSoundOutput(id: string): Promise<void> {
+  return invoke<void>('set_sound_output', { id });
+}
+
+/** Every program with an open sound stream, system sounds first. */
+export function getAppVolumes(): Promise<AppVolume[]> {
+  return invoke<AppVolume[]>('get_app_volumes');
+}
+
+export function setAppVolume(id: string, percent: number): Promise<void> {
+  return invoke<void>('set_app_volume', { id, percent });
+}
+
+/** `search` looks around again instead of using what Windows already knows. */
+export function getWifiNetworks(search: boolean): Promise<WifiNetworks> {
+  return invoke<WifiNetworks>('get_wifi_networks', { search });
+}
+
+export function connectWifi(
+  name: string,
+  password: string | null,
+): Promise<'connected' | 'password' | 'failed'> {
+  return invoke('connect_wifi', { name, password });
+}
+
+export function openWindowsWifi(): void {
+  void invoke('open_windows_wifi').catch(() => {});
+}
+
+let bluetoothWatch: Promise<unknown> = Promise.resolve();
+
+/** Starts (or restarts) looking for devices, or stops. One after the other, so a stop never overtakes a start. */
+export function watchBluetooth(on: boolean): void {
+  bluetoothWatch = bluetoothWatch
+    .then(() => invoke('watch_bluetooth', { on }))
+    .catch(() => {});
+}
+
+export function onBluetoothDevices(callback: (around: BluetoothAround) => void): () => void {
+  return subscribe<BluetoothAround>('bluetooth:devices', callback);
+}
+
+/** Pairs first if needed. Ends the search. */
+export function connectBluetooth(id: string): Promise<'connected' | 'paired' | 'failed'> {
+  return invoke('connect_bluetooth', { id });
+}
+
+export function disconnectBluetooth(id: string): Promise<boolean> {
+  return invoke<boolean>('disconnect_bluetooth', { id });
+}
+
+export function onBluetoothCode(callback: (code: BluetoothCode) => void): () => void {
+  return subscribe<BluetoothCode>('bluetooth:code', callback);
+}
+
+/** "No" also ends whatever `connectBluetooth` is doing. */
+export function answerBluetooth(yes: boolean): void {
+  void invoke('answer_bluetooth', { yes }).catch(() => {});
+}
+
+/** Hides all notifications while `quiet`; `onFocusOver` follows at `endsAt` (epoch milliseconds). */
+export function runFocusTimer(quiet: boolean, endsAt: number | null): void {
+  void invoke('run_focus_timer', { quiet, endsAt }).catch(() => {});
+}
+
+export function onFocusOver(callback: () => void): () => void {
+  return subscribeVoid('focus:over', callback);
+}
+
+export function getPcStats(): Promise<PcStats> {
+  return invoke<PcStats>('get_pc_stats');
+}
+
+/** Level in percent, null when unknown, and whether it is taking charge. */
+export function getBattery(): Promise<[level: number | null, charging: boolean]> {
+  return invoke('get_battery');
+}
+
+/** Extreme's charging ripple, over the whole screen. */
+export function playScreenRipple(): void {
+  void invoke('play_screen_ripple').catch(() => undefined);
+}
+
+export function searchCities(name: string): Promise<City[]> {
+  return invoke<City[]>('search_cities', { name });
+}
+
+export function getWeather({ latitude, longitude }: City): Promise<Weather> {
+  return invoke<Weather>('get_weather', { latitude, longitude });
+}
+
+/** Null when there are no lyrics; rejects when LRCLIB could not be asked. */
+export function getLyrics(title: string, artist: string, duration: number): Promise<LyricsText | null> {
+  return invoke<LyricsText | null>('get_lyrics', { title, artist, duration });
+}
+
+export function getShelf(): Promise<ShelfItem[]> {
+  return invoke<ShelfItem[]>('get_shelf');
+}
+
+export function addShelfText(text: string): Promise<ShelfItem[]> {
+  return invoke<ShelfItem[]>('add_shelf_text', { text });
+}
+
+export function pinShelfItem(id: string, pinned: boolean): Promise<ShelfItem[]> {
+  return invoke<ShelfItem[]>('pin_shelf_item', { id, pinned });
+}
+
+export function removeShelfItem(id: string): Promise<ShelfItem[]> {
+  return invoke<ShelfItem[]>('remove_shelf_item', { id });
+}
+
+/** Puts it back on the Windows clipboard; false if that did not work. */
+export function copyShelfItem(id: string): Promise<boolean> {
+  return invoke<boolean>('copy_shelf_item', { id });
+}
+
+export function onShelfUpdated(callback: (items: ShelfItem[]) => void): () => void {
+  return subscribe<ShelfItem[]>('shelf:updated', callback);
+}
+
+/** Something is being dragged anywhere on the screen, or not any more. */
+export function onShelfDrag(callback: (dragging: boolean) => void): () => void {
+  return subscribe<boolean>('shelf:drag', callback);
+}
+
+/** It is above the island now; null when it left. */
+export function onShelfHover(callback: (over: ShelfHover | null) => void): () => void {
+  return subscribe<ShelfHover | null>('shelf:over', callback);
+}
+
+/** Where above the window it is. */
+export function onShelfMove(callback: (point: [x: number, y: number]) => void): () => void {
+  return subscribe<[number, number]>('shelf:move', callback);
+}
+
+export function onShelfDropped(callback: (kept: boolean) => void): () => void {
+  return subscribe<boolean>('shelf:dropped', callback);
+}
+
+/** The best matches first. Without words: the newest files. */
+export function searchFiles(query: string): Promise<SearchResults> {
+  return invoke<SearchResults>('search_files', { query });
+}
+
+export function openFoundFile(path: string): Promise<boolean> {
+  return invoke<boolean>('open_found_file', { path });
+}
+
+/** Opens its folder in File Explorer, with the file selected. */
+export function showFoundFile(path: string): Promise<boolean> {
+  return invoke<boolean>('show_found_file', { path });
+}
+
+/** Puts the file on the Windows clipboard. */
+export function copyFoundFile(path: string): Promise<boolean> {
+  return invoke<boolean>('copy_file', { path });
+}
+
+export function getFileThumb({ path, cloud }: FoundFile): Promise<[string, boolean] | null> {
+  return invoke<[string, boolean] | null>('get_file_thumb', { path, cloud });
+}
+
+export function getFilePreview(path: string): Promise<FilePreview> {
+  return invoke<FilePreview>('get_file_preview', { path });
+}
+
+export function getPdfPage(path: string, page: number): Promise<string | null> {
+  return invoke<string | null>('get_pdf_page', { path, page });
 }
 
 export function logPerfMetric(line: string): void {
@@ -288,8 +509,6 @@ const tauriIslandAPI: IslandAPI = {
   onWake: (cb: () => void) => subscribeVoid('island:wake', cb),
   onPowerChange: (cb: (state: PowerState) => void) =>
     subscribe<PowerState>('system:power-change', cb),
-  onGlimpsePreview: (cb: (event: GlimpseEvent) => void) =>
-    subscribe<GlimpseEvent>('glimpse:preview', cb),
 };
 
 export async function initTauriBridge(): Promise<void> {

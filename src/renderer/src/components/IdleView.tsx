@@ -5,7 +5,7 @@ import type {
   MediaSessionItem,
   NativeProgressItem,
 } from '@shared/types';
-import { AntigravityLogo } from './AntigravityLogo';
+import { AgentLogo, agentAccent } from './AgentLogo';
 import { AudioWaveform } from './AudioWaveform';
 import { MediaSourceBadge } from './MediaSourceBadge';
 
@@ -43,6 +43,8 @@ export function IdleView({
   onExpand,
 }: IdleViewProps) {
   const officialAgIcon = build?.antigravityIconDataUrl ?? antigravityIconDataUrl ?? null;
+  const buildAccent = agentAccent(build?.agent);
+  const isBuildBusy = !build?.waiting;
   const isDownloading = Boolean(activeDownload && activeDownload.state === 'in_progress');
   const isNativeActive = Boolean(
     !isDownloading && activeNativeProgress && activeNativeProgress.state !== 'complete',
@@ -140,7 +142,12 @@ export function IdleView({
           size="md"
         />
       ) : isBuildRunning ? (
-        <AntigravityLogo active size={16} color="#0A84FF" iconDataUrl={officialAgIcon} />
+        <AgentLogo
+          agent={build?.agent}
+          active={isBuildBusy}
+          size={16}
+          iconDataUrl={officialAgIcon}
+        />
       ) : indicator ? (
         <span
           aria-hidden="true"
@@ -166,9 +173,17 @@ export function IdleView({
       {(isBuildRunning || (isMediaPlaying && (showWaveform || playingCount >= 2))) && (
         <span className="flex shrink-0 items-center gap-1.5">
           {isBuildRunning && build && (
-            <span className="tabular-nums-tight inline-flex items-center gap-1 rounded-full bg-[#0A84FF]/[0.16] px-1.5 py-0.5 text-[10.5px] font-semibold leading-none text-[#0A84FF]">
+            <span
+              className="tabular-nums-tight inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10.5px] font-semibold leading-none"
+              style={{ backgroundColor: `${buildAccent}29`, color: buildAccent }}
+            >
               {(isMediaPlaying || isDownloading) && (
-                <AntigravityLogo active size={12} color="#0A84FF" iconDataUrl={officialAgIcon} />
+                <AgentLogo
+                  agent={build.agent}
+                  active={isBuildBusy}
+                  size={12}
+                  iconDataUrl={officialAgIcon}
+                />
               )}
               <span>{buildTotal > 0 ? `${buildDone}/${buildTotal}` : 'Live'}</span>
             </span>

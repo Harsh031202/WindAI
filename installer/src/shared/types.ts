@@ -16,7 +16,9 @@ export interface InstallDefaults {
   publisher: string;
   launchAtStartup: boolean;
   createDesktopShortcut: boolean;
+  createStartMenuShortcut: boolean;
   antigravityDetected: boolean;
+  claudeDetected?: boolean;
   manifestFileCount?: number;
   antigravityConfigured?: boolean;
   chromeEnabled?: boolean;
@@ -27,8 +29,10 @@ export interface InstallOptions {
   installDir: string;
   launchAtStartup: boolean;
   createDesktopShortcut: boolean;
+  createStartMenuShortcut: boolean;
   enableChrome: boolean;
   enableAntigravity: boolean;
+  enableClaude: boolean;
 }
 
 export interface UninstallOptions {
@@ -50,6 +54,7 @@ export type InstallStage =
   | 'closing'
   | 'files'
   | 'antigravity'
+  | 'claude'
   | 'chrome-bridge'
   | 'shortcuts'
   | 'finishing'
@@ -69,6 +74,7 @@ export interface InstallResult {
   exePath: string;
   chromeBridgePath: string;
   antigravityConfigured?: boolean;
+  claudeConfigured?: boolean;
   chromeEnabled?: boolean;
   error?: string;
 }

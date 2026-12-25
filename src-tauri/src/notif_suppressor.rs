@@ -11,9 +11,12 @@ use crate::paths::{atomic_write_json, windai_appdata_dir};
 const DEFAULT_WINDAI_ONLY: bool = true;
 const DND_OFF: u32 = 0;
 
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 const NOTIF_SETTINGS_SUBKEY: &str =
     r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings";
+/// Tests must not touch the real notification settings.
+#[cfg(all(windows, test))]
+const NOTIF_SETTINGS_SUBKEY: &str = r"Software\WindAI-Test\Notifications";
 
 #[cfg(windows)]
 use windows::core::{HSTRING, PCWSTR};
@@ -62,7 +65,12 @@ struct PersistedNotifState {
 }
 
 pub struct NotifSuppressor {
-    enabled: Arc<AtomicBool>,
+    /// "Only in WindAI", the user's own choice.
+    enabled: AtomicBool,
+    /// The focus timer runs. Never saved, so after a crash the next start puts everything back.
+    quiet: AtomicBool,
+    /// Banners are off for one of these two reasons.
+    hiding: Arc<AtomicBool>,
     suppressed_aumids: Mutex<HashSet<String>>,
     lock: Mutex<()>,
 }
@@ -71,7 +79,9 @@ impl NotifSuppressor {
     pub fn new() -> Arc<Self> {
         let persisted = read_persisted_state();
         Arc::new(Self {
-            enabled: Arc::new(AtomicBool::new(persisted.windai_only)),
+            enabled: AtomicBool::new(persisted.windai_only),
+            quiet: AtomicBool::new(false),
+            hiding: Arc::new(AtomicBool::new(persisted.windai_only)),
             suppressed_aumids: Mutex::new(HashSet::new()),
             lock: Mutex::new(()),
         })
@@ -81,8 +91,16 @@ impl NotifSuppressor {
         self.enabled.load(Ordering::Relaxed)
     }
 
-    pub fn enabled_flag(&self) -> Arc<AtomicBool> {
-        Arc::clone(&self.enabled)
+    pub fn is_quiet(&self) -> bool {
+        self.quiet.load(Ordering::Relaxed)
+    }
+
+    pub fn hiding_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.hiding)
+    }
+
+    fn is_hiding(&self) -> bool {
+        self.hiding.load(Ordering::Relaxed)
     }
 
     pub fn apply_on_startup(&self) {
@@ -91,6 +109,7 @@ impl NotifSuppressor {
         };
         let persisted = read_persisted_state();
         self.enabled.store(persisted.windai_only, Ordering::SeqCst);
+        self.hiding.store(persisted.windai_only, Ordering::SeqCst);
 
         if persisted.windai_only {
             self.engage_show_banner_locked(&persisted);
@@ -117,13 +136,27 @@ impl NotifSuppressor {
             return self.is_enabled();
         };
         self.enabled.store(enabled, Ordering::SeqCst);
-        let mut persisted = read_persisted_state();
-        persisted.windai_only = enabled;
         write_state_patch(|obj| {
             obj.insert("windaiOnlyNotifications".to_string(), json!(enabled));
         });
+        self.apply_locked();
+        enabled
+    }
 
-        if enabled {
+    /// Hides every banner while the focus timer runs, whatever the user's own choice is.
+    pub fn set_quiet(&self, quiet: bool) {
+        let Ok(_guard) = self.lock.lock() else {
+            return;
+        };
+        self.quiet.store(quiet, Ordering::SeqCst);
+        self.apply_locked();
+    }
+
+    fn apply_locked(&self) {
+        let hide = self.is_enabled() || self.is_quiet();
+        self.hiding.store(hide, Ordering::SeqCst);
+        let persisted = read_persisted_state();
+        if hide {
             self.engage_show_banner_locked(&persisted);
             if persisted.dnd_owned {
                 self.restore_dnd_locked(&persisted);
@@ -134,13 +167,12 @@ impl NotifSuppressor {
                 self.restore_dnd_locked(&persisted);
             }
         }
-        enabled
     }
 
     /// Suppresses banners in real time for any brand-new AUMID discovered in wpndatabase.db
-    /// while WindAI-Only Notifications mode is active, snapshotting its original state first.
+    /// while banners are hidden, snapshotting its original state first.
     pub fn ensure_aumid_banner_suppressed(&self, raw_aumid: &str) {
-        if !self.is_enabled() {
+        if !self.is_hiding() {
             return;
         }
         let aumid = raw_aumid.trim();
@@ -157,7 +189,7 @@ impl NotifSuppressor {
         let Ok(_guard) = self.lock.lock() else {
             return;
         };
-        if !self.is_enabled() {
+        if !self.is_hiding() {
             return;
         }
         #[cfg(windows)]
@@ -621,5 +653,55 @@ fn write_state_patch<F: FnOnce(&mut Map<String, Value>)>(mutate: F) {
     mutate(&mut obj);
     if let Ok(serialized) = serde_json::to_string_pretty(&Value::Object(obj)) {
         let _ = atomic_write_json(&path, &serialized);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_focus_timer_hides_banners_and_puts_them_back() {
+        let data = std::env::temp_dir().join(format!("windai-quiet-{}", std::process::id()));
+        std::env::set_var("APPDATA", &data);
+        write_state_patch(|obj| {
+            obj.insert("windaiOnlyNotifications".to_string(), json!(false));
+        });
+        write_app_show_banner("On", 1);
+        write_app_show_banner("Off", 0);
+        write_app_dword("Untouched", "Enabled", 1);
+        let banners = || ["On", "Off", "Untouched"].map(read_app_show_banner);
+        let before = banners();
+        assert_eq!(before, [Some(1), Some(0), None]);
+
+        let s = NotifSuppressor::new();
+        s.set_quiet(true);
+        assert_eq!(banners(), [Some(0); 3]);
+        assert!(s.hiding_flag().load(Ordering::Relaxed) && !s.is_enabled());
+        s.set_quiet(false);
+        assert_eq!(banners(), before);
+
+        // With "Only in WindAI" on, the end of the timer must not bring banners back,
+        // and switching that off must not end the quiet.
+        s.set_enabled(true);
+        s.set_quiet(true);
+        s.set_quiet(false);
+        assert_eq!(banners(), [Some(0); 3]);
+        s.set_quiet(true);
+        s.set_enabled(false);
+        assert_eq!(banners(), [Some(0); 3]);
+        s.set_quiet(false);
+        assert_eq!(banners(), before);
+
+        // After a crash in the middle of it, the next start puts everything back.
+        s.set_quiet(true);
+        NotifSuppressor::new().apply_on_startup();
+        assert_eq!(banners(), before);
+
+        let root = HSTRING::from(r"Software\WindAI-Test");
+        let _ = unsafe {
+            windows::Win32::System::Registry::RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(root.as_ptr()))
+        };
+        let _ = fs::remove_dir_all(data);
     }
 }

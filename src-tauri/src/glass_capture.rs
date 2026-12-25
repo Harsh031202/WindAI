@@ -21,7 +21,8 @@ const MAX_W: u32 = 640;
 const MAX_H: u32 = 480;
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
-static GRAB: Mutex<Option<Grab>> = Mutex::new(None);
+/// One for each glass surface: the island, and the volume box below it.
+static GRABS: Mutex<[Option<Grab>; 2]> = Mutex::new([None, None]);
 
 /// Memory DC with a top-down 32-bit DIB selected into it, kept until the size changes.
 struct Grab {
@@ -38,7 +39,7 @@ struct Grab {
     sent_rect: Option<(i32, i32, u32, u32)>,
 }
 
-// The GDI handles and pixel pointer are only touched while GRAB is locked.
+// The GDI handles and pixel pointer are only touched while GRABS is locked.
 unsafe impl Send for Grab {}
 
 impl Grab {
@@ -112,23 +113,31 @@ pub fn set_extreme_glass_capture(app: AppHandle, enabled: bool) -> bool {
     let active = enabled && applied;
     ENABLED.store(active, Ordering::SeqCst);
     if !active {
-        if let Ok(mut grab) = GRAB.lock() {
-            *grab = None;
+        if let Ok(mut grabs) = GRABS.lock() {
+            *grabs = [None, None];
         }
     }
     active
 }
 
 /// Half-size BGRA pixels of a physical-pixel screen rect, after a little-endian `[w: u32, h: u32]` header.
-/// Only the header comes back when the same rect still shows the same pixels.
+/// Only the header comes back when the same rect still shows the same pixels to the same surface.
 #[tauri::command(async)]
-pub fn capture_pill_backdrop(x: i32, y: i32, w: u32, h: u32) -> Result<Response, String> {
-    let mut grab = GRAB.lock().map_err(|e| e.to_string())?;
+pub fn capture_pill_backdrop(
+    surface: usize,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+) -> Result<Response, String> {
+    let mut grabs = GRABS.lock().map_err(|e| e.to_string())?;
     // Checked under the lock so a late frame cannot recreate the buffers after they were freed.
     if !ENABLED.load(Ordering::SeqCst) {
         return Err("glass capture is off".into());
     }
-    capture(&mut grab, (x, y, w, h))
+    grabs
+        .get_mut(surface)
+        .and_then(|grab| capture(grab, (x, y, w, h)))
         .map(Response::new)
         .ok_or_else(|| "screen capture failed".into())
 }

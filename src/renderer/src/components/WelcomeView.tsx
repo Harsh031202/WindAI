@@ -3,7 +3,7 @@ import { ArrowRight } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { QualityPreset } from '@shared/types';
 
-export type WelcomeStep = 'ask' | 'name' | 'nice' | 'effects' | 'done';
+export type WelcomeStep = 'ask' | 'name' | 'nice' | 'effects' | 'play' | 'done';
 
 interface WelcomeViewProps {
   step: WelcomeStep;
@@ -16,7 +16,8 @@ interface WelcomeViewProps {
 // The steps that move on by themselves.
 const AUTO_NEXT: Partial<Record<WelcomeStep, { next: WelcomeStep | null; ms: number }>> = {
   ask: { next: 'name', ms: 1700 },
-  nice: { next: 'effects', ms: 4200 },
+  nice: { next: 'effects', ms: 2600 },
+  play: { next: 'done', ms: 4200 },
   done: { next: null, ms: 2200 },
 };
 
@@ -98,14 +99,7 @@ export function WelcomeView({ step, name, onNameChange, onStep, onPickEffects }:
           </>
         )}
 
-        {step === 'nice' && (
-          <>
-            <p className={TITLE}>Nice meeting you {name}!!</p>
-            <p className="m-0 mt-1.5 text-center text-[11.5px] leading-tight whitespace-nowrap text-white/45">
-              ( You can change this name through settings anytime )
-            </p>
-          </>
-        )}
+        {step === 'nice' && <p className={TITLE}>Nice meeting you {name}!!</p>}
 
         {step === 'effects' && (
           <>
@@ -124,6 +118,14 @@ export function WelcomeView({ step, name, onNameChange, onStep, onPickEffects }:
               ))}
             </div>
           </>
+        )}
+
+        {step === 'play' && (
+          <p className={TITLE}>
+            Play and mess around with the settings
+            <br />
+            to make this your very own
+          </p>
         )}
 
         {step === 'done' && <p className={TITLE}>Alright. All set!!</p>}

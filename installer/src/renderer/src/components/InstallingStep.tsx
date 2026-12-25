@@ -16,6 +16,7 @@ interface InstallingStepProps {
 function StageEmblem({ stage }: { stage: InstallProgress['stage'] }) {
   switch (stage) {
     case 'antigravity':
+    case 'claude':
       return <Sparkle size={26} weight="fill" className="text-[#30D158]" aria-hidden="true" />;
     case 'chrome-bridge':
       return <PuzzlePiece size={26} weight="fill" className="text-[#0A84FF]" aria-hidden="true" />;

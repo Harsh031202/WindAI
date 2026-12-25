@@ -1,8 +1,11 @@
 import { create } from 'zustand';
 import type { BuildSession, MediaSessionItem } from '@shared/types';
 
+/** Only something this new opens its own tab. After that, a click means the control center. */
+const FRESH_MS = 15_000;
+
 export interface ActivityRecord {
-  tab: 'inbox' | 'media' | 'build' | 'tasks';
+  tab: 'inbox' | 'media' | 'build' | 'tasks' | 'clipboard';
   mediaSessionId?: string;
   timestamp: number;
 }
@@ -15,7 +18,7 @@ export interface ResolveExpandContext {
 }
 
 export interface ResolvedExpandTarget {
-  tab: 'todos' | 'inbox' | 'media' | 'build';
+  tab: 'control' | 'todos' | 'inbox' | 'media' | 'build' | 'clipboard';
   mediaSessionId?: string;
 }
 
@@ -28,7 +31,7 @@ interface ActivityStoreState {
     mediaSessionId?: string;
     timestamp?: number;
   }) => void;
-  resolveExpandTarget: (ctx: ResolveExpandContext) => ResolvedExpandTarget;
+  resolveExpandTarget: (ctx: ResolveExpandContext, now?: number) => ResolvedExpandTarget;
   markStartupGreetingPlayed: () => void;
 }
 
@@ -68,17 +71,14 @@ export const useActivityStore = create<ActivityStoreState>((set, get) => ({
     });
   },
 
-  resolveExpandTarget: (ctx) => {
-    const { recentActivities } = get();
-    if (recentActivities.length === 0) {
-      return { tab: 'inbox' };
-    }
+  resolveExpandTarget: (ctx, now = Date.now()) => {
+    const fresh = get()
+      .recentActivities.filter((record) => now - record.timestamp <= FRESH_MS)
+      .sort((a, b) => b.timestamp - a.timestamp);
 
-    const sorted = [...recentActivities].sort((a, b) => b.timestamp - a.timestamp);
-
-    for (const record of sorted) {
+    for (const record of fresh) {
       if (record.tab === 'build') {
-        if (ctx.build && ctx.build.active && ctx.build.state === 'running') {
+        if (ctx.build && ctx.build.active && ctx.build.state !== 'idle') {
           return { tab: 'build' };
         }
         continue;
@@ -108,9 +108,13 @@ export const useActivityStore = create<ActivityStoreState>((set, get) => ({
       if (record.tab === 'tasks') {
         return { tab: 'todos' };
       }
+
+      if (record.tab === 'clipboard') {
+        return { tab: 'clipboard' };
+      }
     }
 
-    return { tab: 'inbox' };
+    return { tab: 'control' };
   },
 
   markStartupGreetingPlayed: () => {

@@ -185,6 +185,7 @@ export type GlimpseKind =
   | 'task_completed'
   | 'power_ac'
   | 'power_battery'
+  | 'focus_over'
   | 'notification';
 
 export interface GlimpseEvent {
@@ -194,7 +195,7 @@ export interface GlimpseEvent {
   subtitle?: string;
   accentColor: string;
   thumbnailUrl?: string | null;
-  targetTab: 'tasks' | 'inbox' | 'media' | 'build';
+  targetTab: 'control' | 'tasks' | 'inbox' | 'media' | 'build';
   durationMs: number;
   mediaSessionId?: string;
   notificationId?: string;
@@ -203,6 +204,7 @@ export interface GlimpseEvent {
   appName?: string;
   siteCategory?: ChromeSiteCategory;
   buildStepLabel?: string;
+  agent?: BuildAgent;
   avatarDataUrl?: string | null;
   imageDataUrl?: string | null;
   appIconDataUrl?: string | null;
@@ -247,6 +249,8 @@ export interface BuildTaskItem {
 export type BuildSessionState = 'running' | 'done' | 'error' | 'idle';
 export type BuildSessionSource = 'mcp' | 'http' | 'task_md' | 'simulator';
 
+export type BuildAgent = 'antigravity' | 'claude';
+
 export interface BuildSession {
   active: boolean;
   sessionTitle: string;
@@ -258,6 +262,11 @@ export interface BuildSession {
   summary?: string;
   source: BuildSessionSource;
   antigravityIconDataUrl?: string | null;
+  agent?: BuildAgent;
+  /** Needs an answer or an OK before it can go on. */
+  waiting?: boolean;
+  /** How many more sessions run besides this one. */
+  others?: number;
 }
 
 export type AlertPayload =
@@ -310,6 +319,7 @@ export type AlertPayload =
       state: 'done' | 'error';
       timestamp: number;
       antigravityIconDataUrl?: string | null;
+      agent?: BuildAgent;
     }
   | {
       kind: 'native_progress';
@@ -344,6 +354,67 @@ export interface UpdateTodoInput {
   id: string;
   title?: string;
   remindAt?: number | null;
+}
+
+export interface ControlSwitch {
+  on: boolean;
+  /** The network or device in use. */
+  name: string | null;
+}
+
+/** Anything this PC does not have is null. Brightness and volume run from 0 to 100. */
+export interface ControlState {
+  wifi: ControlSwitch | null;
+  bluetooth: ControlSwitch | null;
+  brightness: number | null;
+  volume: number | null;
+}
+
+export interface SoundOutput {
+  id: string;
+  name: string;
+  kind: 'speakers' | 'headphones' | 'screen';
+  inUse: boolean;
+}
+
+export interface AppVolume {
+  id: string;
+  name: string;
+  iconDataUrl: string | null;
+  volume: number;
+}
+
+export interface WifiNetwork {
+  name: string;
+  /** 1 to 4, or null if unknown. */
+  bars: number | null;
+  secured: boolean;
+  saved: boolean;
+}
+
+export interface WifiNetworks {
+  /** 'saved': the list could not be read, so these are only the networks this PC remembers. */
+  source: 'windows' | 'panel' | 'saved';
+  networks: WifiNetwork[];
+}
+
+export interface BluetoothItem {
+  id: string;
+  name: string;
+  kind: 'audio' | 'phone' | 'computer' | 'tv' | 'other';
+  paired: boolean;
+  connected: boolean;
+}
+
+export interface BluetoothAround {
+  devices: BluetoothItem[];
+  searching: boolean;
+}
+
+export interface BluetoothCode {
+  code: string;
+  /** Ask whether the device shows the same code. Otherwise the user types it there. */
+  compare: boolean;
 }
 
 export interface IslandAPI {
@@ -395,7 +466,6 @@ export interface IslandAPI {
   onVisibilityChanged: (cb: (visible: boolean) => void) => () => void;
   onWake: (cb: () => void) => () => void;
   onPowerChange: (cb: (state: PowerState) => void) => () => void;
-  onGlimpsePreview: (cb: (event: GlimpseEvent) => void) => () => void;
 }
 
 export type QualityPreset = 'lite' | 'balanced' | 'extreme' | 'custom';
@@ -439,12 +509,114 @@ export interface AppSettings {
   breatheWithYoutube: boolean;
   /** Thump needs Extreme or Custom, waves work in every preset. */
   musicEffect: 'thump' | 'waves' | 'both';
+  /** Lyrics in the Media tab, looked up at lrclib.net. */
+  showLyrics: boolean;
   customGraphics: Graphics;
   /** On battery: half the frame rate, a slower glass background and no music effect. */
   saveOnBattery: boolean;
   /** Seconds before the collapsed pill hides. */
   idleHide: '3' | '10' | '30' | 'never';
   stayForMusic: boolean;
+  /** What fills the right half of the control center. */
+  bigTile: BigTile;
+  temperatureUnit: 'celsius' | 'fahrenheit';
+  weatherCity: City | null;
+}
+
+export type BigTile = 'weather' | 'timer' | 'stats';
+
+export interface City {
+  name: string;
+  /** State or province; empty where there is none. */
+  region: string;
+  country: string;
+  latitude: number;
+  longitude: number;
+}
+
+/** Temperatures are in °C. */
+export interface Weather {
+  temperature: number;
+  /** WMO weather code. */
+  code: number;
+  day: boolean;
+  /** Local time in the city, like "2026-12-24T18:00". */
+  hours: Array<{ time: string; temperature: number; code: number; day: boolean }>;
+  /** Chance of rain today in percent. */
+  rain: number | null;
+  /** US air quality index. */
+  aqi: number | null;
+}
+
+/** What LRCLIB has for a song: lines like "[01:02.30] words", or only the words. */
+export interface LyricsText {
+  synced: string | null;
+  plain: string | null;
+}
+
+/** In percent; null is something this PC does not have. */
+export interface PcStats {
+  battery: number | null;
+  charging: boolean;
+  memory: number | null;
+  cpu: number | null;
+  gpu: number | null;
+  gpuName: string | null;
+}
+
+/** One thing in the Clipboard tab. A long text comes shortened. */
+export interface ShelfItem {
+  id: string;
+  kind: 'text' | 'link' | 'files';
+  /** Name of the page or of the first file; empty for a text. */
+  title: string;
+  text: string;
+  paths: string[];
+  size: number;
+  /** Stays after a restart of Windows. */
+  pinned: boolean;
+  addedAt: number;
+  thumb: string | null;
+  /** The thumbnail shows the file itself, not the icon of its type. */
+  picture: boolean;
+  /** Its files are gone. */
+  missing: boolean;
+}
+
+/** A file or folder the search found. */
+export interface FoundFile {
+  path: string;
+  name: string;
+  /** Where it is; inside the user's own folder without the way there. */
+  folder: string;
+  dir: boolean;
+  size: number;
+  changedAt: number;
+  /** Reading it would download it first. */
+  cloud: boolean;
+}
+
+export interface SearchResults {
+  files: FoundFile[];
+  /** The names of all files are still being read, so asking again can find more. */
+  listing: boolean;
+}
+
+/** What a file looks like inside. */
+export type FilePreview =
+  | { kind: 'picture'; src: string }
+  | { kind: 'pdf'; pages: number }
+  | { kind: 'page'; blocks: { look: 'heading' | 'bullet' | 'text' | 'row'; cells: string[] }[] }
+  | { kind: 'sheet'; rows: string[][] }
+  | { kind: 'text'; text: string }
+  | { kind: 'list'; names: { name: string; dir: boolean }[]; total: number }
+  | { kind: 'nothing' };
+
+/** What is being held above the island; "none" is something it cannot keep. */
+export interface ShelfHover {
+  kind: ShelfItem['kind'] | 'none';
+  title: string;
+  count: number;
 }
 
 export interface IntegrationsStatus {
@@ -454,5 +626,6 @@ export interface IntegrationsStatus {
   chromeMediaCount: number;
   chromeExtensionPath: string;
   antigravityConfigured: boolean;
+  claudeConfigured: boolean;
   mcpServerPath: string;
 }

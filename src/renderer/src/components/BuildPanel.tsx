@@ -3,6 +3,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ISLAND_SPRING } from '@renderer/motion';
 import { formatElapsedMMSS } from '@renderer/utils/time';
 import type { BuildSession, BuildTaskItem } from '@shared/types';
+import { showNextBuild } from '../../tauriBridge';
+import { AgentLogo, agentAccent } from './AgentLogo';
 import { AntigravityLogo } from './AntigravityLogo';
 
 interface BuildPanelProps {
@@ -12,7 +14,7 @@ interface BuildPanelProps {
   onDismiss: () => Promise<void>;
 }
 
-function MatrixLoader({ color = '#0A84FF' }: { color?: string }) {
+function MatrixLoader({ color }: { color: string }) {
   const delays = ['0s', '0.18s', '0.54s', '0.36s'];
   return (
     <span
@@ -35,14 +37,19 @@ function MatrixLoader({ color = '#0A84FF' }: { color?: string }) {
 
 function TaskStatusIndicator({
   task,
-  sessionDone,
+  build,
   reducedMotion,
 }: {
   task: BuildTaskItem;
-  sessionDone: boolean;
+  build: BuildSession;
   reducedMotion: boolean;
 }) {
-  if (task.status === 'done' || (sessionDone && task.status !== 'error')) {
+  const accent = agentAccent(build.agent);
+  const sessionDone = build.state === 'done';
+  // Claude can end its turn with steps left, and says so. Antigravity's end means that all is done.
+  const allDone = sessionDone && build.agent !== 'claude';
+
+  if (task.status === 'done' || (allDone && task.status !== 'error')) {
     return (
       <motion.span
         initial={reducedMotion ? false : { scale: 0.7, opacity: 0.6 }}
@@ -53,15 +60,15 @@ function TaskStatusIndicator({
         <CheckCircle
           size={16}
           weight="fill"
-          color={sessionDone ? '#30D158' : '#0A84FF'}
+          color={sessionDone ? '#30D158' : accent}
           aria-hidden="true"
         />
       </motion.span>
     );
   }
 
-  if (task.status === 'in_progress') {
-    return <MatrixLoader color="#0A84FF" />;
+  if (task.status === 'in_progress' && (build.state === 'running' || build.agent !== 'claude')) {
+    return <MatrixLoader color={accent} />;
   }
 
   if (task.status === 'error') {
@@ -95,8 +102,7 @@ export function BuildPanel({
         <AntigravityLogo
           size={24}
           iconDataUrl={officialIcon}
-          color="rgba(255,255,255,0.28)"
-          className={officialIcon ? 'opacity-45 grayscale' : ''}
+          className="opacity-45 grayscale"
         />
         <p className="m-0 text-[12px] font-medium text-white/45">No Active Build</p>
         <p className="tabular-nums-tight m-0 text-[11px] text-white/30">
@@ -109,12 +115,14 @@ export function BuildPanel({
   const isRunning = build.state === 'running';
   const isError = build.state === 'error';
   const isDone = build.state === 'done';
-  const accentHex = isError ? '#FF453A' : isDone ? '#30D158' : '#0A84FF';
+  const agentHex = agentAccent(build.agent);
+  const accentHex = isError ? '#FF453A' : isDone ? '#30D158' : agentHex;
+  const others = build.others ?? 0;
   const pillBg = isError
     ? 'rgba(255, 69, 58, 0.16)'
     : isDone
       ? 'rgba(48, 209, 88, 0.16)'
-      : 'rgba(10, 132, 255, 0.16)';
+      : `${agentHex}29`;
 
   const totalCount = build.tasks.length;
   const doneCount = build.tasks.filter((t) => t.status === 'done').length;
@@ -135,10 +143,10 @@ export function BuildPanel({
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <AntigravityLogo
-            active={isRunning}
+          <AgentLogo
+            agent={build.agent}
+            active={isRunning && !build.waiting}
             size={18}
-            color={accentHex}
             iconDataUrl={officialIcon}
           />
           <span className="truncate text-[12.5px] font-semibold tracking-[-0.015em] text-white/95">
@@ -158,6 +166,17 @@ export function BuildPanel({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {others > 0 && (
+            <button
+              type="button"
+              onClick={() => void showNextBuild()}
+              aria-label={`Show the next running session, ${others} more`}
+              title="Show the next running session"
+              className="tabular-nums-tight h-5 cursor-pointer rounded-full border-0 bg-[#1A1A1E] px-2 text-[10.5px] font-semibold leading-none text-white/70 transition-colors hover:bg-[#2C2C2E] hover:text-white/95"
+            >
+              +{others}
+            </button>
+          )}
           <span className="tabular-clock text-[11.5px] font-medium text-white/55">
             {elapsedLabel}
           </span>
@@ -192,7 +211,7 @@ export function BuildPanel({
               <div key={task.id} className="flex min-w-0 items-center gap-2.5">
                 <TaskStatusIndicator
                   task={task}
-                  sessionDone={isDone}
+                  build={build}
                   reducedMotion={prefersReducedMotion}
                 />
                 <span className={`truncate text-[13px] leading-snug ${labelClass}`}>
@@ -208,7 +227,7 @@ export function BuildPanel({
             ) : isError ? (
               <XCircle size={18} weight="fill" color="#FF453A" aria-hidden="true" />
             ) : (
-              <MatrixLoader color="#0A84FF" />
+              <MatrixLoader color={agentHex} />
             )}
             <span className="truncate text-[13px] font-medium text-white/90">
               {build.sessionTitle}
@@ -224,7 +243,8 @@ export function BuildPanel({
             <>
               <span
                 aria-hidden="true"
-                className="build-dot-active h-[5px] w-[5px] shrink-0 rounded-full bg-[#0A84FF]"
+                className={`h-[5px] w-[5px] shrink-0 rounded-full ${build.waiting ? '' : 'build-dot-active'}`}
+                style={{ backgroundColor: agentHex }}
               />
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span

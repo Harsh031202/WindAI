@@ -6,21 +6,35 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::paths::{atomic_write_json, user_home_dir, windai_appdata_dir};
+use crate::startup;
 
 #[cfg(windows)]
 use windows::core::{HSTRING, PCWSTR};
 #[cfg(windows)]
 use windows::Win32::System::Registry::{
     RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY,
-    HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_SZ, REG_VALUE_TYPE,
+    HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_SZ,
 };
 
 #[cfg(windows)]
 const RUN_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 #[cfg(windows)]
+const APPROVED_SUBKEY: &str =
+    r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+#[cfg(windows)]
 const RUN_VALUE_NAME: &str = "WindAI";
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct City {
+    pub name: String,
+    /// State or province; empty where there is none.
+    pub region: String,
+    pub country: String,
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
     pub user_name: String, // empty until the first-launch welcome is finished
@@ -43,10 +57,14 @@ pub struct AppSettings {
     pub ignore_feed_autoplay: bool,
     pub breathe_with_youtube: bool,
     pub music_effect: String, // "thump" | "waves" | "both"
+    pub show_lyrics: bool,
     pub custom_graphics: Graphics,
     pub save_on_battery: bool,
     pub idle_hide: String, // seconds: "3" | "10" | "30" | "never"
     pub stay_for_music: bool,
+    pub big_tile: String,         // "weather" | "timer" | "stats"
+    pub temperature_unit: String, // "celsius" | "fahrenheit"
+    pub weather_city: Option<City>,
 }
 
 /// The "custom" preset, one field per control. Starts out identical to "extreme".
@@ -103,10 +121,14 @@ impl Default for AppSettings {
             ignore_feed_autoplay: true,
             breathe_with_youtube: false,
             music_effect: "thump".to_string(),
+            show_lyrics: true,
             custom_graphics: Graphics::default(),
             save_on_battery: false,
             idle_hide: "3".to_string(),
             stay_for_music: false,
+            big_tile: "weather".to_string(),
+            temperature_unit: "celsius".to_string(),
+            weather_city: None,
         }
     }
 }
@@ -120,6 +142,7 @@ pub struct IntegrationsStatus {
     pub chrome_media_count: usize,
     pub chrome_extension_path: String,
     pub antigravity_configured: bool,
+    pub claude_configured: bool,
     pub mcp_server_path: String,
 }
 
@@ -148,22 +171,13 @@ impl SettingsStore {
         let prev_startup = self.inner.lock().map(|g| g.launch_at_startup).unwrap_or(false);
         if prev_startup != next.launch_at_startup {
             apply_startup_registry(next.launch_at_startup);
+            startup::sync();
         }
         persist_settings_to_disk(&next);
         if let Ok(mut g) = self.inner.lock() {
             *g = next.clone();
         }
         next
-    }
-
-    pub fn set_windai_only_only(&self, enabled: bool) -> AppSettings {
-        let mut current = self.get();
-        current.windai_only_notifications = enabled;
-        persist_settings_to_disk(&current);
-        if let Ok(mut g) = self.inner.lock() {
-            *g = current.clone();
-        }
-        current
     }
 }
 
@@ -195,6 +209,8 @@ fn normalize_settings(s: &mut AppSettings) {
         (&mut g.thump_strength, &["normal", "soft", "strong"]),
         (&mut s.music_effect, &["thump", "waves", "both"]),
         (&mut s.idle_hide, &["3", "10", "30", "never"]),
+        (&mut s.big_tile, &["weather", "timer", "stats"]),
+        (&mut s.temperature_unit, &["celsius", "fahrenheit"]),
     ] {
         if !allowed.contains(&value.as_str()) {
             *value = allowed[0].to_string();
@@ -244,38 +260,58 @@ fn persist_settings_to_disk(settings: &AppSettings) {
 }
 
 #[cfg(windows)]
-fn read_startup_registry_enabled() -> bool {
-    let subkey = HSTRING::from(RUN_SUBKEY);
+fn read_startup_value(subkey: &str) -> Option<Vec<u8>> {
+    let subkey = HSTRING::from(subkey);
     let val_name = HSTRING::from(RUN_VALUE_NAME);
     let mut hkey = HKEY::default();
-    let open_res = unsafe {
-        RegOpenKeyExW(
-            HKEY_CURRENT_USER,
-            PCWSTR(subkey.as_ptr()),
-            Some(0),
-            KEY_READ,
-            &mut hkey,
-        )
-    };
-    if open_res.is_err() {
-        return false;
-    }
-    let mut val_type = REG_VALUE_TYPE(0);
-    let mut data_len: u32 = 0;
-    let res = unsafe {
-        RegQueryValueExW(
+    unsafe {
+        RegOpenKeyExW(HKEY_CURRENT_USER, PCWSTR(subkey.as_ptr()), Some(0), KEY_READ, &mut hkey)
+            .ok()
+            .ok()?;
+        let mut data = vec![0u8; 4096];
+        let mut len = data.len() as u32;
+        let res = RegQueryValueExW(
             hkey,
             PCWSTR(val_name.as_ptr()),
             None,
-            Some(&mut val_type),
             None,
-            Some(&mut data_len),
-        )
-    };
-    unsafe {
+            Some(data.as_mut_ptr()),
+            Some(&mut len),
+        );
         let _ = RegCloseKey(hkey);
+        res.ok().ok()?;
+        data.truncate(len as usize);
+        Some(data)
     }
-    res.is_ok() && data_len > 2
+}
+
+#[cfg(windows)]
+fn read_startup_registry_enabled() -> bool {
+    read_startup_value(RUN_SUBKEY).is_some_and(|v| v.len() > 2)
+}
+
+/// Also switched on in Task Manager's list, which notes an odd number for "off".
+pub fn starts_with_windows() -> bool {
+    read_startup_registry_enabled()
+        && !read_startup_value(APPROVED_SUBKEY).is_some_and(|v| v.first().is_some_and(|b| b % 2 == 1))
+}
+
+/// Brings an entry written by an older version up to date. Returns whether WindAI starts with Windows,
+/// None if that is about a copy in another folder.
+pub fn refresh_startup_entry() -> Option<bool> {
+    let Some(value) = read_startup_value(RUN_SUBKEY).filter(|v| v.len() > 2) else {
+        return Some(false);
+    };
+    let units: Vec<u16> = value.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let entry = String::from_utf16_lossy(&units);
+    let exe = startup::exe_path()?;
+    if !entry.to_lowercase().contains(&exe.to_lowercase()) {
+        return None;
+    }
+    if !entry.contains(startup::BY_WINDOWS) {
+        apply_startup_registry(true);
+    }
+    Some(true)
 }
 
 #[cfg(not(windows))]
@@ -301,8 +337,8 @@ fn apply_startup_registry(enabled: bool) {
         return;
     }
     if enabled {
-        if let Ok(exe) = std::env::current_exe() {
-            let quoted = format!("\"{}\"", exe.to_string_lossy());
+        if let Some(exe) = startup::exe_path() {
+            let quoted = format!("\"{exe}\" {}", startup::BY_WINDOWS);
             let utf16: Vec<u16> = quoted.encode_utf16().chain(std::iter::once(0)).collect();
             let bytes: &[u8] = unsafe {
                 std::slice::from_raw_parts(utf16.as_ptr() as *const u8, utf16.len() * 2)

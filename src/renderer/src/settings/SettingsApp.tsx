@@ -1,17 +1,19 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Bell,
+  PictureInPicture,
   Check,
   Copy,
   FolderOpen,
   GearSix,
   Minus,
+  MusicNotes,
   Play,
+  Plugs,
   SlidersHorizontal,
   Sparkle,
-  Waveform,
   X,
 } from '@phosphor-icons/react';
 import type { AppSettings, Graphics, IntegrationsStatus, QualityPreset } from '@shared/types';
@@ -21,15 +23,18 @@ import {
   onSettingsUpdated,
   openPathInExplorer,
   previewStartupGreeting,
+  setClaudeConnected,
   syncAntigravityMcp,
   updateAppSettings,
 } from '../../tauriBridge';
+import { AgentLogo } from '../components/AgentLogo';
 import { AntigravityLogo } from '../components/AntigravityLogo';
 import { PRESETS } from '../graphics';
 import { hasChanges, rebase } from './draft';
 import { UpdateButton, useUpdate } from './UpdateRow';
 
-type SettingsSection = 'general' | 'appearance' | 'notifications' | 'integrations';
+type SettingsSection =
+  'general' | 'island' | 'appearance' | 'music' | 'notifications' | 'connections';
 
 const DEFAULT_SETTINGS: AppSettings = {
   userName: '',
@@ -50,10 +55,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   ignoreFeedAutoplay: true,
   breatheWithYoutube: false,
   musicEffect: 'thump',
+  showLyrics: true,
   customGraphics: PRESETS.extreme,
   saveOnBattery: false,
   idleHide: '3',
   stayForMusic: false,
+  bigTile: 'weather',
+  temperatureUnit: 'celsius',
+  weatherCity: null,
 };
 
 const NAV_ITEMS: Array<{
@@ -62,17 +71,24 @@ const NAV_ITEMS: Array<{
   icon: typeof GearSix;
 }> = [
   { id: 'general', label: 'General', icon: GearSix },
+  { id: 'island', label: 'Island', icon: PictureInPicture },
   { id: 'appearance', label: 'Appearance', icon: Sparkle },
+  { id: 'music', label: 'Music', icon: MusicNotes },
   { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'integrations', label: 'Media & Links', icon: Waveform },
+  { id: 'connections', label: 'Connections', icon: Plugs },
 ];
 
 const QUALITY_COPY: Record<QualityPreset, string> = {
-  lite: 'Current animations (60fps), lowest resource usage',
-  balanced: 'Matches screen refresh rate with fluid spring bounce',
-  extreme:
-    'Balanced physics + Apple-inspired Liquid Glass optics. Live behind-window Liquid Glass refraction (hidden from Windows screenshots while active)',
-  custom: 'Your own mix. Choose every effect below',
+  lite: 'Calm movements that need the least power',
+  balanced: 'Smooth, springy movements',
+  extreme: 'See-through Liquid Glass that moves like a drop. Not visible in screenshots',
+  custom: 'Your own mix. The choices are below, and in Music',
+};
+
+const BIG_TILE_COPY: Record<AppSettings['bigTile'], string> = {
+  weather: 'Click the tile for the next hours, then the magnifier to change the city',
+  timer: 'A timer that keeps every notification away until it ends',
+  stats: 'Battery, memory, processor and graphics',
 };
 
 const TOGGLE_SPRING = { type: 'spring' as const, stiffness: 520, damping: 32 };
@@ -110,32 +126,71 @@ function ToggleSwitch({
 }
 
 function SettingRow({
+  icon,
   title,
   subtitle,
   right,
 }: {
+  icon?: ReactNode;
   title: string;
-  subtitle?: string;
+  subtitle: ReactNode;
   right: ReactNode;
 }) {
   return (
     <div className="flex items-center justify-between gap-4 px-4 py-3">
+      {icon && (
+        <span aria-hidden="true" className="-mr-1 shrink-0">
+          {icon}
+        </span>
+      )}
       <div className="min-w-0 flex-1">
         <p className="m-0 text-[13px] font-medium leading-tight text-white/95">{title}</p>
-        {subtitle ? (
-          <p className="m-0 mt-0.5 text-[11.5px] leading-snug wrap-anywhere text-white/45">{subtitle}</p>
-        ) : null}
+        <p className="m-0 mt-0.5 text-[11.5px] leading-snug wrap-anywhere text-white/45">
+          {subtitle}
+        </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">{right}</div>
     </div>
   );
 }
 
-function SectionCard({ children }: { children: ReactNode }) {
+/** Settings that belong together, under a heading. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
   return (
-    <div className="divide-y divide-white/[0.06] overflow-hidden rounded-[18px] bg-[#0E0E11]">
-      {children}
-    </div>
+    <section aria-labelledby={id}>
+      <h2 id={id} className="m-0 px-4 pb-1.5 text-[12px] font-semibold text-white/60">
+        {title}
+      </h2>
+      <div className="divide-y divide-white/[0.06] overflow-hidden rounded-[18px] bg-[#0E0E11]">
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function SmallButton(button: React.ComponentProps<'button'>) {
+  return (
+    <button
+      type="button"
+      {...button}
+      className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#1B1B22] px-3 text-[11.5px] font-medium text-white/85 transition-[color,background-color,scale] hover:bg-[#262630] hover:text-white active:scale-[0.95] disabled:cursor-default disabled:opacity-50"
+    />
+  );
+}
+
+/** "Connected", or what connecting does. */
+function Connection({ on, children }: { on: boolean | undefined; children: string }) {
+  return on ? (
+    <span className="font-medium text-[#30D158]">
+      <span
+        aria-hidden="true"
+        className="mr-1.5 inline-block h-[6px] w-[6px] rounded-full bg-[#30D158] align-middle"
+      />
+      Connected
+    </span>
+  ) : (
+    <>Not connected. {children}</>
   );
 }
 
@@ -184,7 +239,7 @@ function SegmentedPill<T extends string>({
   );
 }
 
-/** A segmented control under its own title, for choices too wide to sit beside it. */
+/** A segmented control beside its title, or under it if there are more than two choices. */
 function ChoiceRow<T extends string>({
   title,
   subtitle,
@@ -197,13 +252,22 @@ function ChoiceRow<T extends string>({
   options: Array<{ value: T; label: string }>;
   onChange: (next: T) => void;
 }) {
+  const beside = pill.options.length === 2;
   return (
-    <div role="group" aria-label={title} className="flex flex-col gap-2.5 px-4 py-3">
-      <div>
+    <div
+      role="group"
+      aria-label={title}
+      className={beside ? 'flex items-center gap-4 px-4 py-2.5' : 'flex flex-col gap-2.5 px-4 py-3'}
+    >
+      <div className="min-w-0 flex-1">
         <p className="m-0 text-[13px] font-medium leading-tight text-white/95">{title}</p>
-        <p className="m-0 mt-0.5 text-[11.5px] leading-snug text-white/45">{subtitle}</p>
+        <p aria-live="polite" className="m-0 mt-0.5 text-[11.5px] leading-snug text-white/45">
+          {subtitle}
+        </p>
       </div>
-      <SegmentedPill {...pill} />
+      <div className={beside ? 'w-[176px] shrink-0' : ''}>
+        <SegmentedPill {...pill} />
+      </div>
     </div>
   );
 }
@@ -229,42 +293,17 @@ function useScreenHz(): number | null {
   return hz;
 }
 
-function CustomGraphics({
-  value,
-  musicEffect,
-  onChange,
-}: {
-  value: Graphics;
-  musicEffect: AppSettings['musicEffect'];
-  onChange: (next: Graphics) => void;
-}) {
+/** What Custom adds to Appearance. Its music part is in Music. */
+function CustomLook({ value, set }: { value: Graphics; set: (part: Partial<Graphics>) => void }) {
   const hz = useScreenHz();
-  const set = (part: Partial<Graphics>) => onChange({ ...value, ...part });
   const rate = (name: string, divider: number) =>
-    hz ? `${name} \u00b7 ${Math.round(hz / divider)} Hz` : name;
+    hz ? `${name}, ${Math.round(hz / divider)} Hz` : name;
 
   return (
     <>
-      <SectionCard>
-        <SettingRow
-          title="Start from a preset"
-          subtitle="Replaces every choice below"
-          right={(['lite', 'balanced', 'extreme'] as const).map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              onClick={() => onChange(PRESETS[preset])}
-              className="h-7 cursor-pointer rounded-full border-0 bg-[#1B1B22] px-2.5 text-[11.5px] font-medium text-white/85 capitalize transition-colors hover:bg-[#262630] hover:text-white"
-            >
-              {preset}
-            </button>
-          ))}
-        />
-      </SectionCard>
-
-      <SectionCard>
+      <Group title="Motion">
         <ChoiceRow
-          title="Motion"
+          title="Style"
           subtitle="Calm glides, Springy bounces, Liquid also stretches like a drop"
           layoutId="motionPill"
           value={value.motion}
@@ -276,8 +315,8 @@ function CustomGraphics({
           onChange={(motion) => set({ motion })}
         />
         <ChoiceRow
-          title="Animation refresh rate"
-          subtitle="Lower uses less CPU, higher looks smoother"
+          title="Refresh rate"
+          subtitle="Lower needs less power, higher looks smoother"
           layoutId="frameRatePill"
           value={value.frameRate}
           options={[
@@ -287,12 +326,12 @@ function CustomGraphics({
           ]}
           onChange={(frameRate) => set({ frameRate })}
         />
-      </SectionCard>
+      </Group>
 
-      <SectionCard>
+      <Group title="Glass">
         <SettingRow
           title="Liquid Glass"
-          subtitle="See through the island. Hides it from screenshots while on"
+          subtitle="See through the island. Not visible in screenshots while on"
           right={
             <ToggleSwitch
               checked={value.glass}
@@ -303,7 +342,7 @@ function CustomGraphics({
         />
         {value.glass && (
           <ChoiceRow
-            title="Glass tint"
+            title="Tint"
             subtitle="Dark is easiest to read over white pages"
             layoutId="glassTintPill"
             value={value.glassTint}
@@ -317,7 +356,7 @@ function CustomGraphics({
         )}
         {value.glass && (
           <ChoiceRow
-            title="Glass background refresh"
+            title="Background refresh"
             subtitle="How often the picture behind the open island updates"
             layoutId="glassFpsPill"
             value={value.glassFps}
@@ -329,72 +368,7 @@ function CustomGraphics({
             onChange={(glassFps) => set({ glassFps })}
           />
         )}
-      </SectionCard>
-
-      <SectionCard>
-        <SettingRow
-          title="Move with music"
-          subtitle="Uses the music effect you picked above"
-          right={
-            <ToggleSwitch
-              checked={value.thump}
-              onChange={(thump) => set({ thump })}
-              label="Move with music"
-            />
-          }
-        />
-        {value.thump && (
-          <ChoiceRow
-            title="Music effect strength"
-            subtitle="How far each beat pushes the island or lifts the waves"
-            layoutId="thumpStrengthPill"
-            value={value.thumpStrength}
-            options={[
-              { value: 'soft', label: 'Soft' },
-              { value: 'normal', label: 'Normal' },
-              { value: 'strong', label: 'Strong' },
-            ]}
-            onChange={(thumpStrength) => set({ thumpStrength })}
-          />
-        )}
-        {value.thump && musicEffect !== 'waves' && (
-          <SettingRow
-            title="Cover punch"
-            subtitle="Album art and the collapsed pill's content jump along"
-            right={
-              <ToggleSwitch
-                checked={value.thumpCover}
-                onChange={(thumpCover) => set({ thumpCover })}
-                label="Cover punch"
-              />
-            }
-          />
-        )}
-        {value.thump && musicEffect !== 'waves' && value.glass && (
-          <SettingRow
-            title="Beat light"
-            subtitle="The rim of the glass lights up on each beat"
-            right={
-              <ToggleSwitch
-                checked={value.thumpLight}
-                onChange={(thumpLight) => set({ thumpLight })}
-                label="Beat light"
-              />
-            }
-          />
-        )}
-        <ChoiceRow
-          title="Media artwork"
-          subtitle="A sharp cover beside the title, or blurred behind the player"
-          layoutId="mediaArtPill"
-          value={value.mediaArt}
-          options={[
-            { value: 'card', label: 'Cover card' },
-            { value: 'background', label: 'Blurred background' },
-          ]}
-          onChange={(mediaArt) => set({ mediaArt })}
-        />
-      </SectionCard>
+      </Group>
     </>
   );
 }
@@ -461,6 +435,7 @@ function UnsavedDialog({
 
 export function SettingsApp() {
   const [section, setSection] = useState<SettingsSection>('general');
+  const page = useRef<HTMLElement>(null);
   // `draft` is what the page shows; nothing applies until it is saved.
   const [{ saved, draft: settings }, setSettings] = useState({
     saved: DEFAULT_SETTINGS,
@@ -473,9 +448,9 @@ export function SettingsApp() {
   const [askBeforeClose, setAskBeforeClose] = useState(false);
   const [status, setStatus] = useState<IntegrationsStatus | null>(null);
   const [chromeIcon, setChromeIcon] = useState<string | null>(null);
-  const [agIcon, setAgIcon] = useState<string | null>(null);
   const [copiedExt, setCopiedExt] = useState(false);
   const [syncState, setSyncState] = useState<'idle' | 'ok' | 'err'>('idle');
+  const [claudeFailed, setClaudeFailed] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const update = useUpdate();
@@ -483,14 +458,15 @@ export function SettingsApp() {
   useEffect(() => {
     const accept = (next: AppSettings) =>
       setSettings((s) => ({ saved: next, draft: rebase(s.draft, s.saved, next) }));
-    void getAppSettings().then(accept).catch(() => {});
-    void getIntegrationsStatus().then(setStatus).catch(() => {});
+    void getAppSettings()
+      .then(accept)
+      .catch(() => {});
+    void getIntegrationsStatus()
+      .then(setStatus)
+      .catch(() => {});
     void window.islandAPI
       .getInitialState()
-      .then((init) => {
-        setChromeIcon(init.chromeIconDataUrl ?? null);
-        setAgIcon(init.antigravityIconDataUrl ?? null);
-      })
+      .then((init) => setChromeIcon(init.chromeIconDataUrl ?? null))
       .catch(() => {});
 
     const unsub = onSettingsUpdated(accept);
@@ -504,7 +480,9 @@ export function SettingsApp() {
       void win.setFocus().catch(() => {});
     });
     const interval = setInterval(() => {
-      void getIntegrationsStatus().then(setStatus).catch(() => {});
+      void getIntegrationsStatus()
+        .then(setStatus)
+        .catch(() => {});
     }, 3000);
 
     return () => {
@@ -516,6 +494,30 @@ export function SettingsApp() {
 
   const patch = <K extends keyof AppSettings>(key: K, val: AppSettings[K]) =>
     setSettings((s) => ({ ...s, draft: { ...s.draft, [key]: val } }));
+  const toggle = (
+    key: {
+      [K in keyof AppSettings]: AppSettings[K] extends boolean ? K : never;
+    }[keyof AppSettings],
+    title: string,
+    subtitle: string,
+    extra?: ReactNode,
+  ) => (
+    <SettingRow
+      title={title}
+      subtitle={subtitle}
+      right={
+        <>
+          {extra}
+          <ToggleSwitch checked={settings[key]} onChange={(v) => patch(key, v)} label={title} />
+        </>
+      }
+    />
+  );
+  const custom = settings.qualityPreset === 'custom';
+  const graphics = settings.customGraphics;
+  const setGraphics = (part: Partial<Graphics>) =>
+    patch('customGraphics', { ...graphics, ...part });
+  const effectOn = !custom || graphics.thump;
   const handleReset = () =>
     setSettings((s) => ({
       ...s,
@@ -541,21 +543,29 @@ export function SettingsApp() {
   };
 
   const handleClose = () => {
-    void getCurrentWindow().close().catch(() => {});
+    void getCurrentWindow()
+      .close()
+      .catch(() => {});
   };
 
   const closeNow = () => {
-    void getCurrentWindow().destroy().catch(() => {});
+    void getCurrentWindow()
+      .destroy()
+      .catch(() => {});
   };
 
   const handleMinimize = () => {
-    void getCurrentWindow().minimize().catch(() => {});
+    void getCurrentWindow()
+      .minimize()
+      .catch(() => {});
   };
 
   const handleDragMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement | null;
     if (target?.closest('button, input, a')) return;
-    void getCurrentWindow().startDragging().catch(() => {});
+    void getCurrentWindow()
+      .startDragging()
+      .catch(() => {});
   };
 
   const handleCopyExtPath = () => {
@@ -569,9 +579,22 @@ export function SettingsApp() {
   const handleSyncMcp = () => {
     void syncAntigravityMcp().then((ok) => {
       setSyncState(ok ? 'ok' : 'err');
-      void getIntegrationsStatus().then(setStatus).catch(() => {});
+      void getIntegrationsStatus()
+        .then(setStatus)
+        .catch(() => {});
       setTimeout(() => setSyncState('idle'), 1800);
     });
+  };
+
+  const handleClaude = () => {
+    void setClaudeConnected(!status?.claudeConfigured)
+      .catch(() => false)
+      .then((ok) => {
+        setClaudeFailed(!ok);
+        void getIntegrationsStatus()
+          .then(setStatus)
+          .catch(() => {});
+      });
   };
 
   const handlePreviewGreeting = () => {
@@ -597,10 +620,17 @@ export function SettingsApp() {
           className="flex h-[48px] shrink-0 cursor-default items-center justify-between px-4"
         >
           <div className="pointer-events-none flex items-center gap-2">
-            <SlidersHorizontal size={15} weight="fill" className="text-[#0A84FF]" aria-hidden="true" />
+            <SlidersHorizontal
+              size={15}
+              weight="fill"
+              className="text-[#0A84FF]"
+              aria-hidden="true"
+            />
             <span
               className="text-[14px] font-bold tracking-[-0.02em] text-white/95"
-              style={{ fontFamily: "'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', sans-serif" }}
+              style={{
+                fontFamily: "'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', sans-serif",
+              }}
             >
               WindAI
             </span>
@@ -643,7 +673,10 @@ export function SettingsApp() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setSection(item.id)}
+                  onClick={() => {
+                    setSection(item.id);
+                    page.current?.scrollTo(0, 0);
+                  }}
                   className="relative flex w-full cursor-pointer items-center gap-2.5 rounded-[12px] border-0 bg-transparent px-3 py-2 text-left text-[12.5px] font-medium transition-colors"
                 >
                   {active && (
@@ -684,552 +717,526 @@ export function SettingsApp() {
 
           <div className="flex min-w-0 flex-1 flex-col">
             {/* Right Scrollable Content */}
-            <main className="island-scroll min-h-0 flex-1 overflow-y-auto pr-0.5">
+            <main ref={page} className="island-scroll min-h-0 flex-1 overflow-y-auto pr-0.5">
               <AnimatePresence mode="wait" initial={false}>
-                {section === 'general' && (
-                  <motion.div
-                    key="general"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                    className="flex flex-col gap-3"
-                  >
-                    <SectionCard>
-                      <SettingRow
-                        title="Your name"
-                        subtitle="Used in the startup greetings"
-                        right={
-                          <input
-                            type="text"
-                            value={settings.userName}
-                            maxLength={24}
-                            aria-label="Your name"
-                            onChange={(e) => patch('userName', e.currentTarget.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') e.currentTarget.blur();
-                            }}
-                            onBlur={() => patch('userName', name)}
-                            className="h-7 w-[170px] rounded-full border-0 bg-[#1B1B22] px-3 text-[12px] font-medium text-white/90 select-text"
-                          />
-                        }
-                      />
-                      <SettingRow
-                        title="Launch at Windows startup"
-                        subtitle="Start WindAI automatically when you sign in"
-                        right={
-                          <ToggleSwitch
-                            checked={settings.launchAtStartup}
-                            onChange={(v) => patch('launchAtStartup', v)}
-                            label="Launch at Windows startup"
-                          />
-                        }
-                      />
-                      <SettingRow
-                        title="Startup greeting"
-                        subtitle="Play a brief animated greeting on cold launch"
-                        right={
-                          <>
-                            <motion.button
-                              type="button"
-                              whileTap={{ scale: 0.94 }}
-                              onClick={handlePreviewGreeting}
-                              disabled={previewing}
-                              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border-0 bg-[#1B1B22] px-2.5 text-[11.5px] font-medium text-white/85 transition-colors hover:bg-[#262630] hover:text-white disabled:opacity-50"
-                            >
-                              <Play size={11} weight="fill" aria-hidden="true" />
-                              <span>Preview</span>
-                            </motion.button>
-                            <ToggleSwitch
-                              checked={settings.startupGreetingEnabled}
-                              onChange={(v) => patch('startupGreetingEnabled', v)}
-                              label="Startup greeting"
-                            />
-                          </>
-                        }
-                      />
-                      <SettingRow
-                        title="Smart recency auto-expand"
-                        subtitle="Open straight to your most recent activity"
-                        right={
-                          <ToggleSwitch
-                            checked={settings.smartRecencyExpand}
-                            onChange={(v) => patch('smartRecencyExpand', v)}
-                            label="Smart recency auto-expand"
-                          />
-                        }
-                      />
-                      <SettingRow
-                        title="Global shortcut"
-                        subtitle="Toggle the Dynamic Island from anywhere"
-                        right={
-                          <span
-                            className="rounded-[8px] bg-[#1A1A20] px-2.5 py-1 text-[11px] font-medium text-white/80"
-                            style={{
-                              fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', monospace",
-                            }}
-                          >
-                            Alt + Space
-                          </span>
-                        }
-                      />
-                    </SectionCard>
-
-                    <SectionCard>
-                      <SettingRow
-                        title="Your data"
-                        subtitle={status?.dataDir ?? 'AppData\\Roaming\\WindAI'}
-                        right={
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.95 }}
-                            onClick={() => void openPathInExplorer('data')}
-                            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#1B1B22] px-3 text-[11.5px] font-medium text-white/85 transition-colors hover:bg-[#262630] hover:text-white"
-                          >
-                            <FolderOpen size={12} weight="fill" aria-hidden="true" />
-                            <span>Open Data Folder</span>
-                          </motion.button>
-                        }
-                      />
-                      <SettingRow
-                        title="Reset all settings"
-                        subtitle="Back to defaults. Keeps your name, tasks and the startup choice"
-                        right={
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (confirmReset) handleReset();
-                              setConfirmReset(!confirmReset);
-                            }}
-                            onBlur={() => setConfirmReset(false)}
-                            className={`h-7 cursor-pointer rounded-full border-0 px-3 text-[11.5px] font-medium transition-colors ${
-                              confirmReset
-                                ? 'bg-[#FF453A]/20 text-[#FF6961]'
-                                : 'bg-[#1B1B22] text-white/85 hover:bg-[#262630] hover:text-white'
-                            }`}
-                          >
-                            {confirmReset ? 'Click again to reset' : 'Reset'}
-                          </button>
-                        }
-                      />
-                    </SectionCard>
-
-                    <SectionCard>
-                      <SettingRow
-                        title={status ? `WindAI v${status.appVersion}` : 'WindAI'}
-                        subtitle={update.text}
-                        right={<UpdateButton {...update} />}
-                      />
-                    </SectionCard>
-                  </motion.div>
-                )}
-
-                {section === 'appearance' && (
-                  <motion.div
-                    key="appearance"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                    className="flex flex-col gap-3"
-                  >
-                    <div className="flex flex-col gap-3 rounded-[18px] bg-[#0E0E11] p-4">
-                      <div>
-                        <p className="m-0 text-[13px] font-semibold text-white/95">
-                          Visual Quality
-                        </p>
-                        <p aria-live="polite" className="m-0 mt-0.5 text-[11.5px] text-white/45">
-                          {QUALITY_COPY[settings.qualityPreset]}
-                        </p>
-                      </div>
-                      <SegmentedPill
-                        layoutId="qualityPresetPill"
-                        value={settings.qualityPreset}
-                        options={[
-                          { value: 'lite', label: 'Lite' },
-                          { value: 'balanced', label: 'Balanced' },
-                          { value: 'extreme', label: 'Extreme' },
-                          { value: 'custom', label: 'Custom' },
-                        ]}
-                        onChange={(v) => patch('qualityPreset', v)}
-                      />
-                    </div>
-
-                    <SectionCard>
-                      <ChoiceRow
-                        title="Music effect"
-                        subtitle={
-                          settings.musicEffect === 'waves'
-                            ? "A glow in the cover's colour rolls along the small pill and the Media tab"
-                            : settings.qualityPreset === 'lite' || settings.qualityPreset === 'balanced'
-                              ? 'Thump plays in Extreme and Custom only. Waves works in every preset'
-                              : settings.musicEffect === 'both'
-                                ? 'The island pushes out on every beat while the glow rolls along the bottom'
-                                : 'The whole island pushes out on every beat'
-                        }
-                        layoutId="musicEffectPill"
-                        value={settings.musicEffect}
-                        options={[
-                          { value: 'thump', label: 'Thump' },
-                          { value: 'waves', label: 'Waves' },
-                          { value: 'both', label: 'Both' },
-                        ]}
-                        onChange={(v) => patch('musicEffect', v)}
-                      />
-                    </SectionCard>
-
-                    {settings.qualityPreset === 'custom' && (
-                      <CustomGraphics
-                        musicEffect={settings.musicEffect}
-                        value={settings.customGraphics}
-                        onChange={(v) => patch('customGraphics', v)}
-                      />
-                    )}
-
-                    <SectionCard>
-                      <SettingRow
-                        title="Save power on battery"
-                        subtitle="Half the refresh rate, slower glass and no music effect while unplugged"
-                        right={
-                          <ToggleSwitch
-                            checked={settings.saveOnBattery}
-                            onChange={(v) => patch('saveOnBattery', v)}
-                            label="Save power on battery"
-                          />
-                        }
-                      />
-                      <ChoiceRow
-                        title="Hide the collapsed pill after"
-                        subtitle="Move the mouse to the top centre of the screen to bring it back"
-                        layoutId="idleHidePill"
-                        value={settings.idleHide}
-                        options={[
-                          { value: '3', label: '3 sec' },
-                          { value: '10', label: '10 sec' },
-                          { value: '30', label: '30 sec' },
-                          { value: 'never', label: 'Never' },
-                        ]}
-                        onChange={(v) => patch('idleHide', v)}
-                      />
-                      {settings.idleHide !== 'never' && (
+                <motion.div
+                  key={section}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex flex-col gap-4"
+                >
+                  {section === 'general' && (
+                    <>
+                      <Group title="You">
                         <SettingRow
-                          title="Stay visible while music plays"
-                          subtitle="Keeps the collapsed pill on screen with YT Music, Spotify and similar"
+                          title="Your name"
+                          subtitle="WindAI greets you with it"
                           right={
-                            <ToggleSwitch
-                              checked={settings.stayForMusic}
-                              onChange={(v) => patch('stayForMusic', v)}
-                              label="Stay visible while music plays"
+                            <input
+                              type="text"
+                              value={settings.userName}
+                              maxLength={24}
+                              aria-label="Your name"
+                              onChange={(e) => patch('userName', e.currentTarget.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') e.currentTarget.blur();
+                              }}
+                              onBlur={() => patch('userName', name)}
+                              className="h-7 w-[170px] rounded-full border-0 bg-[#1B1B22] px-3 text-[12px] font-medium text-white/90 select-text"
                             />
                           }
                         />
-                      )}
-                    </SectionCard>
+                      </Group>
 
-                    <SectionCard>
-                      <div className="flex flex-col gap-2.5 px-4 py-3">
-                        <div>
-                          <p className="m-0 text-[13px] font-medium leading-tight text-white/95">
-                            Clock format
-                          </p>
-                          <p className="m-0 mt-0.5 text-[11.5px] leading-snug text-white/45">
-                            {settings.clockFormat === '12h' ? 'Example: 1:15 PM' : 'Example: 13:15'}
-                          </p>
-                        </div>
-                        <SegmentedPill
+                      <Group title="Starting up">
+                        {toggle(
+                          'launchAtStartup',
+                          'Start with Windows',
+                          'Opens WindAI when you sign in',
+                        )}
+                        {toggle(
+                          'startupGreetingEnabled',
+                          'Greeting',
+                          'A short hello when WindAI starts',
+                          <SmallButton onClick={handlePreviewGreeting} disabled={previewing}>
+                            <Play size={11} weight="fill" aria-hidden="true" />
+                            Preview
+                          </SmallButton>,
+                        )}
+                      </Group>
+
+                      <Group title="WindAI">
+                        <SettingRow
+                          title={status ? `Version ${status.appVersion}` : 'Version'}
+                          subtitle={update.text}
+                          right={<UpdateButton {...update} />}
+                        />
+                        <SettingRow
+                          title="Your data"
+                          subtitle={status?.dataDir ?? 'AppData\\Roaming\\WindAI'}
+                          right={
+                            <SmallButton onClick={() => void openPathInExplorer('data')}>
+                              <FolderOpen size={12} weight="fill" aria-hidden="true" />
+                              Open folder
+                            </SmallButton>
+                          }
+                        />
+                        <SettingRow
+                          title="Reset all settings"
+                          subtitle="Keeps your name, your tasks and Start with Windows"
+                          right={
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (confirmReset) handleReset();
+                                setConfirmReset(!confirmReset);
+                              }}
+                              onBlur={() => setConfirmReset(false)}
+                              className={`h-7 cursor-pointer rounded-full border-0 px-3 text-[11.5px] font-medium transition-colors ${
+                                confirmReset
+                                  ? 'bg-[#FF453A]/20 text-[#FF6961]'
+                                  : 'bg-[#1B1B22] text-white/85 hover:bg-[#262630] hover:text-white'
+                              }`}
+                            >
+                              {confirmReset ? 'Click again to reset' : 'Reset'}
+                            </button>
+                          }
+                        />
+                      </Group>
+                    </>
+                  )}
+
+                  {section === 'island' && (
+                    <>
+                      <Group title="Opening and closing">
+                        <SettingRow
+                          title="Keyboard shortcut"
+                          subtitle="Opens and closes the island from anywhere"
+                          right={
+                            <span
+                              className="rounded-[8px] bg-[#1A1A20] px-2.5 py-1 text-[11px] font-medium text-white/80"
+                              style={{
+                                fontFamily:
+                                  "'JetBrains Mono Variable', 'JetBrains Mono', monospace",
+                              }}
+                            >
+                              Alt + Space
+                            </span>
+                          }
+                        />
+                        {toggle(
+                          'hoverPeekEnabled',
+                          'Peek on hover',
+                          'The pill grows a little when the mouse is on it',
+                        )}
+                        {toggle(
+                          'smartRecencyExpand',
+                          'Open what just happened',
+                          'Off: it always opens the control center',
+                        )}
+                        {toggle(
+                          'collapseOnOutsideClick',
+                          'Close on a click elsewhere',
+                          'Also closes alerts that are showing',
+                        )}
+                      </Group>
+
+                      <Group title="Small pill">
+                        <ChoiceRow
+                          title="Hide after"
+                          subtitle="Move the mouse to the top centre of the screen to bring it back"
+                          layoutId="idleHidePill"
+                          value={settings.idleHide}
+                          options={[
+                            { value: '3', label: '3 sec' },
+                            { value: '10', label: '10 sec' },
+                            { value: '30', label: '30 sec' },
+                            { value: 'never', label: 'Never' },
+                          ]}
+                          onChange={(v) => patch('idleHide', v)}
+                        />
+                        {settings.idleHide !== 'never' &&
+                          toggle(
+                            'stayForMusic',
+                            'Stay while music plays',
+                            'With YT Music, Spotify and other music services',
+                          )}
+                      </Group>
+
+                      <Group title="Clock">
+                        <ChoiceRow
+                          title="Format"
+                          subtitle={settings.clockFormat === '12h' ? 'Like 1:15 PM' : 'Like 13:15'}
                           layoutId="clockFormatPill"
                           value={settings.clockFormat}
                           options={[
-                            { value: '12h', label: '12-Hour' },
-                            { value: '24h', label: '24-Hour' },
+                            { value: '12h', label: '12-hour' },
+                            { value: '24h', label: '24-hour' },
                           ]}
                           onChange={(v) => patch('clockFormat', v)}
                         />
-                      </div>
-                      <SettingRow
-                        title="Show seconds"
-                        subtitle="Display live seconds on the pill and header"
-                        right={
-                          <ToggleSwitch
-                            checked={settings.showClockSeconds}
-                            onChange={(v) => patch('showClockSeconds', v)}
-                            label="Show seconds"
-                          />
-                        }
-                      />
-                      <SettingRow
-                        title="Hover to peek"
-                        subtitle="Expand softly when moving over the idle pill"
-                        right={
-                          <ToggleSwitch
-                            checked={settings.hoverPeekEnabled}
-                            onChange={(v) => patch('hoverPeekEnabled', v)}
-                            label="Hover to peek"
-                          />
-                        }
-                      />
-                    </SectionCard>
-
-                    <div className="flex flex-col gap-2.5 rounded-[18px] bg-[#0E0E11] p-4">
-                      <div>
-                        <p className="m-0 text-[13px] font-medium text-white/95">Glimpse duration</p>
-                        <p className="m-0 mt-0.5 text-[11.5px] text-white/45">
-                          Control how long transient live glimpses stay visible
-                        </p>
-                      </div>
-                      <SegmentedPill
-                        layoutId="glimpsePresetPill"
-                        value={settings.glimpseDurationPreset}
-                        options={[
-                          { value: 'snappy', label: 'Snappy' },
-                          { value: 'default', label: 'Default' },
-                          { value: 'relaxed', label: 'Relaxed' },
-                        ]}
-                        onChange={(v) => patch('glimpseDurationPreset', v)}
-                      />
-                    </div>
-                  </motion.div>
-                )}
-
-                {section === 'notifications' && (
-                  <motion.div
-                    key="notifications"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                    className="flex flex-col gap-3"
-                  >
-                    <SectionCard>
-                      <SettingRow
-                        title="WindAI-Only notifications"
-                        subtitle="Suppress duplicate Windows corner banners while running"
-                        right={
-                          <ToggleSwitch
-                            checked={settings.windaiOnlyNotifications}
-                            onChange={(v) => patch('windaiOnlyNotifications', v)}
-                            label="WindAI-Only notifications"
-                          />
-                        }
-                      />
-                      <SettingRow
-                        title="Inline quick replies"
-                        subtitle="Reply directly to WhatsApp, Instagram, and Telegram"
-                        right={
-                          <ToggleSwitch
-                            checked={settings.inlineRepliesEnabled}
-                            onChange={(v) => patch('inlineRepliesEnabled', v)}
-                            label="Inline quick replies"
-                          />
-                        }
-                      />
-                      <SettingRow
-                        title="Extra hold for interactive alerts (+2s)"
-                        subtitle="Keep reply-capable notification glimpses up longer"
-                        right={
-                          <ToggleSwitch
-                            checked={settings.interactiveExtraHold}
-                            onChange={(v) => patch('interactiveExtraHold', v)}
-                            label="Extra hold for interactive alerts"
-                          />
-                        }
-                      />
-                      <SettingRow
-                        title="Collapse glimpse on outside click"
-                        subtitle="Dismiss live glimpses or expanded panel when clicking away"
-                        right={
-                          <ToggleSwitch
-                            checked={settings.collapseOnOutsideClick}
-                            onChange={(v) => patch('collapseOnOutsideClick', v)}
-                            label="Collapse glimpse on outside click"
-                          />
-                        }
-                      />
-                      <SettingRow
-                        title="Native file & archive progress"
-                        subtitle="Track File Explorer, 7-Zip, and WinRAR operations"
-                        right={
-                          <ToggleSwitch
-                            checked={settings.nativeProgressAlerts}
-                            onChange={(v) => patch('nativeProgressAlerts', v)}
-                            label="Native file and archive progress"
-                          />
-                        }
-                      />
-                    </SectionCard>
-                  </motion.div>
-                )}
-
-                {section === 'integrations' && (
-                  <motion.div
-                    key="integrations"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                    className="flex flex-col gap-3"
-                  >
-                    <SectionCard>
-                      <SettingRow
-                        title="VLC & desktop players (WASAPI)"
-                        subtitle="Detect non-GSMTC players like VLC, mpv, MPC, and PotPlayer"
-                        right={
-                          <ToggleSwitch
-                            checked={settings.detectDesktopPlayersFallback}
-                            onChange={(v) => patch('detectDesktopPlayersFallback', v)}
-                            label="VLC and desktop players fallback"
-                          />
-                        }
-                      />
-                      <SettingRow
-                        title="Ignore YouTube & Instagram feed autoplay"
-                        subtitle="Only surface dedicated videos, Shorts, Reels, and posts"
-                        right={
-                          <ToggleSwitch
-                            checked={settings.ignoreFeedAutoplay}
-                            onChange={(v) => patch('ignoreFeedAutoplay', v)}
-                            label="Ignore YouTube and Instagram feed autoplay"
-                          />
-                        }
-                      />
-                      <SettingRow
-                        title="Music effect with YouTube videos"
-                        subtitle="YT Music, Spotify and other music services always count. Turn on to include YouTube."
-                        right={
-                          <ToggleSwitch
-                            checked={settings.breatheWithYoutube}
-                            onChange={(v) => patch('breatheWithYoutube', v)}
-                            label="Music effect with YouTube videos"
-                          />
-                        }
-                      />
-                    </SectionCard>
-
-                    {/* Chrome Extension Card */}
-                    <div className="flex flex-col gap-3 rounded-[18px] bg-[#0E0E11] p-4">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-3">
-                          {chromeIcon ? (
-                            <img
-                              src={chromeIcon}
-                              alt=""
-                              aria-hidden="true"
-                              draggable={false}
-                              className="h-8 w-8 shrink-0 object-contain"
-                            />
-                          ) : (
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1C1C22] text-[12px] font-bold text-white/80">
-                              C
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <p className="m-0 text-[13px] font-semibold text-white/95">
-                              Chrome Extension
-                            </p>
-                            <div className="mt-0.5 flex items-center gap-1.5">
-                              <span
-                                className={`h-[6px] w-[6px] rounded-full ${
-                                  status?.chromeBridgeConnected ? 'bg-[#30D158]' : 'bg-white/30'
-                                }`}
-                              />
-                              <span
-                                className={`text-[11.5px] font-medium ${
-                                  status?.chromeBridgeConnected ? 'text-[#30D158]' : 'text-white/45'
-                                }`}
-                              >
-                                {status?.chromeBridgeConnected ? 'Connected' : 'Disconnected'}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.94 }}
-                            onClick={handleCopyExtPath}
-                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border-0 bg-[#1B1B22] px-2.5 text-[11.5px] font-medium text-white/85 transition-colors hover:bg-[#262630]"
-                          >
-                            {copiedExt ? (
-                              <>
-                                <Check size={11} weight="bold" className="text-[#30D158]" />
-                                <span className="text-[#30D158]">Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy size={11} weight="bold" />
-                                <span>Copy Path</span>
-                              </>
-                            )}
-                          </motion.button>
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.94 }}
-                            onClick={() => void openPathInExplorer('chrome-ext')}
-                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border-0 bg-[#1B1B22] px-2.5 text-[11.5px] font-medium text-white/85 transition-colors hover:bg-[#262630]"
-                          >
-                            <FolderOpen size={11} weight="fill" />
-                            <span>Open Folder</span>
-                          </motion.button>
-                        </div>
-                      </div>
-                      {status?.chromeExtensionPath && (
-                        <p
-                          className="m-0 truncate rounded-[10px] bg-[#16161B] px-2.5 py-1.5 text-[10.5px] text-white/45"
-                          style={{
-                            fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', monospace",
-                          }}
-                        >
-                          {status.chromeExtensionPath}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Antigravity MCP Card */}
-                    <div className="flex items-center justify-between gap-3 rounded-[18px] bg-[#0E0E11] p-4">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <AntigravityLogo size={28} iconDataUrl={agIcon} />
-                        <div className="min-w-0">
-                          <p className="m-0 text-[13px] font-semibold text-white/95">
-                            Antigravity MCP
-                          </p>
-                          <div className="mt-0.5 flex items-center gap-1.5">
-                            <span
-                              className={`h-[6px] w-[6px] rounded-full ${
-                                status?.antigravityConfigured ? 'bg-[#30D158]' : 'bg-[#FF9F0A]'
-                              }`}
-                            />
-                            <span
-                              className={`text-[11.5px] font-medium ${
-                                status?.antigravityConfigured ? 'text-[#30D158]' : 'text-[#FF9F0A]'
-                              }`}
-                            >
-                              {status?.antigravityConfigured ? 'Configured' : 'Not Configured'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.94 }}
-                        onClick={handleSyncMcp}
-                        className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-[#1B1B22] px-3 text-[11.5px] font-medium text-white/90 transition-colors hover:bg-[#262630]"
-                      >
-                        {syncState === 'ok' ? (
-                          <>
-                            <Check size={11} weight="bold" className="text-[#30D158]" />
-                            <span className="text-[#30D158]">Synced</span>
-                          </>
-                        ) : syncState === 'err' ? (
-                          <span className="text-[#FF453A]">Sync Failed</span>
-                        ) : (
-                          <span>Check / Sync Config</span>
+                        {toggle(
+                          'showClockSeconds',
+                          'Show seconds',
+                          'On the pill and in the open island',
                         )}
-                      </motion.button>
-                    </div>
-                  </motion.div>
-                )}
+                      </Group>
+
+                      <Group title="Control center">
+                        <ChoiceRow
+                          title="Big tile"
+                          subtitle={BIG_TILE_COPY[settings.bigTile]}
+                          layoutId="bigTilePill"
+                          value={settings.bigTile}
+                          options={[
+                            { value: 'weather', label: 'Weather' },
+                            { value: 'timer', label: 'Focus timer' },
+                            { value: 'stats', label: 'PC status' },
+                          ]}
+                          onChange={(v) => patch('bigTile', v)}
+                        />
+                        {settings.bigTile === 'weather' && (
+                          <ChoiceRow
+                            title="Temperature"
+                            subtitle="Weather data by Open-Meteo.com"
+                            layoutId="temperatureUnitPill"
+                            value={settings.temperatureUnit}
+                            options={[
+                              { value: 'celsius', label: 'Celsius' },
+                              { value: 'fahrenheit', label: 'Fahrenheit' },
+                            ]}
+                            onChange={(v) => patch('temperatureUnit', v)}
+                          />
+                        )}
+                      </Group>
+                    </>
+                  )}
+
+                  {section === 'appearance' && (
+                    <>
+                      <Group title="Visual quality">
+                        <ChoiceRow
+                          title="Preset"
+                          subtitle={QUALITY_COPY[settings.qualityPreset]}
+                          layoutId="qualityPresetPill"
+                          value={settings.qualityPreset}
+                          options={[
+                            { value: 'lite', label: 'Lite' },
+                            { value: 'balanced', label: 'Balanced' },
+                            { value: 'extreme', label: 'Extreme' },
+                            { value: 'custom', label: 'Custom' },
+                          ]}
+                          onChange={(v) => patch('qualityPreset', v)}
+                        />
+                        {custom && (
+                          <SettingRow
+                            title="Start Custom from"
+                            subtitle="Replaces your own choices, here and in Music"
+                            right={(['lite', 'balanced', 'extreme'] as const).map((preset) => (
+                              <SmallButton
+                                key={preset}
+                                onClick={() => patch('customGraphics', PRESETS[preset])}
+                              >
+                                <span className="capitalize">{preset}</span>
+                              </SmallButton>
+                            ))}
+                          />
+                        )}
+                      </Group>
+
+                      {custom && <CustomLook value={graphics} set={setGraphics} />}
+
+                      <Group title="Battery">
+                        {toggle(
+                          'saveOnBattery',
+                          'Save power while unplugged',
+                          'Half the refresh rate, slower glass and no music effect',
+                        )}
+                      </Group>
+                    </>
+                  )}
+
+                  {section === 'music' && (
+                    <>
+                      <Group title="Music effect">
+                        {custom && (
+                          <SettingRow
+                            title="Move with music"
+                            subtitle="Part of your Custom look"
+                            right={
+                              <ToggleSwitch
+                                checked={graphics.thump}
+                                onChange={(thump) => setGraphics({ thump })}
+                                label="Move with music"
+                              />
+                            }
+                          />
+                        )}
+                        {effectOn && (
+                          <ChoiceRow
+                            title="Effect"
+                            subtitle={
+                              settings.musicEffect === 'waves'
+                                ? "A glow in the cover's colour rolls along the small pill and the Media tab"
+                                : settings.qualityPreset === 'lite' ||
+                                    settings.qualityPreset === 'balanced'
+                                  ? 'Thump needs the Extreme or Custom look. Waves always works'
+                                  : settings.musicEffect === 'both'
+                                    ? 'The island pushes out on every beat while the glow rolls along the bottom'
+                                    : 'The whole island pushes out on every beat'
+                            }
+                            layoutId="musicEffectPill"
+                            value={settings.musicEffect}
+                            options={[
+                              { value: 'thump', label: 'Thump' },
+                              { value: 'waves', label: 'Waves' },
+                              { value: 'both', label: 'Both' },
+                            ]}
+                            onChange={(v) => patch('musicEffect', v)}
+                          />
+                        )}
+                        {custom && effectOn && (
+                          <ChoiceRow
+                            title="Strength"
+                            subtitle="How far each beat pushes the island or lifts the waves"
+                            layoutId="thumpStrengthPill"
+                            value={graphics.thumpStrength}
+                            options={[
+                              { value: 'soft', label: 'Soft' },
+                              { value: 'normal', label: 'Normal' },
+                              { value: 'strong', label: 'Strong' },
+                            ]}
+                            onChange={(thumpStrength) => setGraphics({ thumpStrength })}
+                          />
+                        )}
+                        {custom && effectOn && settings.musicEffect !== 'waves' && (
+                          <SettingRow
+                            title="Cover punch"
+                            subtitle="The album cover jumps along"
+                            right={
+                              <ToggleSwitch
+                                checked={graphics.thumpCover}
+                                onChange={(thumpCover) => setGraphics({ thumpCover })}
+                                label="Cover punch"
+                              />
+                            }
+                          />
+                        )}
+                        {custom &&
+                          effectOn &&
+                          settings.musicEffect !== 'waves' &&
+                          graphics.glass && (
+                            <SettingRow
+                              title="Beat light"
+                              subtitle="The rim of the glass lights up on each beat"
+                              right={
+                                <ToggleSwitch
+                                  checked={graphics.thumpLight}
+                                  onChange={(thumpLight) => setGraphics({ thumpLight })}
+                                  label="Beat light"
+                                />
+                              }
+                            />
+                          )}
+                        {effectOn &&
+                          toggle(
+                            'breatheWithYoutube',
+                            'Also with YouTube videos',
+                            'Music services like YT Music and Spotify always count',
+                          )}
+                      </Group>
+
+                      <Group title="Media tab">
+                        {toggle(
+                          'showLyrics',
+                          'Lyrics',
+                          "For music services. Sends the song's title, artist and length to lrclib.net",
+                        )}
+                        {custom && (
+                          <ChoiceRow
+                            title="Album cover"
+                            subtitle="Beside the title, or blurred behind it"
+                            layoutId="mediaArtPill"
+                            value={graphics.mediaArt}
+                            options={[
+                              { value: 'card', label: 'Beside' },
+                              { value: 'background', label: 'Blurred' },
+                            ]}
+                            onChange={(mediaArt) => setGraphics({ mediaArt })}
+                          />
+                        )}
+                      </Group>
+
+                      <Group title="What shows up">
+                        {toggle(
+                          'detectDesktopPlayersFallback',
+                          'VLC and other desktop players',
+                          'Also mpv, MPC and PotPlayer',
+                        )}
+                        {toggle(
+                          'ignoreFeedAutoplay',
+                          'Skip videos that play by themselves',
+                          'In YouTube and Instagram feeds. What you open still shows',
+                        )}
+                      </Group>
+                    </>
+                  )}
+
+                  {section === 'notifications' && (
+                    <>
+                      <Group title="Where they show">
+                        {toggle(
+                          'windaiOnlyNotifications',
+                          'Only in WindAI',
+                          "Hides Windows' own banners while WindAI runs",
+                        )}
+                      </Group>
+
+                      <Group title="Alerts">
+                        <ChoiceRow
+                          title="How long they stay"
+                          subtitle="For everything that pops up in the island"
+                          layoutId="glimpsePresetPill"
+                          value={settings.glimpseDurationPreset}
+                          options={[
+                            { value: 'snappy', label: 'Shorter' },
+                            { value: 'default', label: 'Normal' },
+                            { value: 'relaxed', label: 'Longer' },
+                          ]}
+                          onChange={(v) => patch('glimpseDurationPreset', v)}
+                        />
+                        {toggle(
+                          'nativeProgressAlerts',
+                          'File progress',
+                          'Copies in File Explorer, 7-Zip and WinRAR',
+                        )}
+                      </Group>
+
+                      <Group title="Messages">
+                        {toggle(
+                          'inlineRepliesEnabled',
+                          'Quick replies',
+                          'Answer WhatsApp, Instagram and Telegram in the island',
+                        )}
+                        {toggle(
+                          'interactiveExtraHold',
+                          'More time to reply',
+                          'Messages you can answer stay 2 seconds longer',
+                        )}
+                      </Group>
+                    </>
+                  )}
+
+                  {section === 'connections' && (
+                    <>
+                      <Group title="Browser">
+                        <SettingRow
+                          icon={
+                            chromeIcon ? (
+                              <img
+                                src={chromeIcon}
+                                alt=""
+                                draggable={false}
+                                className="h-7 w-7 object-contain"
+                              />
+                            ) : (
+                              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1C1C22] text-[12px] font-bold text-white/80">
+                                C
+                              </span>
+                            )
+                          }
+                          title="Chrome extension"
+                          subtitle={
+                            <Connection on={status?.chromeBridgeConnected}>
+                              Downloads, media and messages
+                            </Connection>
+                          }
+                          right={
+                            <>
+                              <SmallButton
+                                onClick={handleCopyExtPath}
+                                title={status?.chromeExtensionPath}
+                              >
+                                {copiedExt ? (
+                                  <Check
+                                    size={11}
+                                    weight="bold"
+                                    className="text-[#30D158]"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <Copy size={11} weight="bold" aria-hidden="true" />
+                                )}
+                                {copiedExt ? 'Copied' : 'Copy path'}
+                              </SmallButton>
+                              <SmallButton onClick={() => void openPathInExplorer('chrome-ext')}>
+                                <FolderOpen size={12} weight="fill" aria-hidden="true" />
+                                Open folder
+                              </SmallButton>
+                            </>
+                          }
+                        />
+                      </Group>
+
+                      <Group title="Coding agents, shown in the Build tab">
+                        <SettingRow
+                          icon={<AgentLogo agent="claude" size={28} />}
+                          title="Claude Code"
+                          subtitle={
+                            claudeFailed ? (
+                              <span role="alert" className="text-[#FF6961]">
+                                Could not change ~/.claude/settings.json
+                              </span>
+                            ) : (
+                              <Connection on={status?.claudeConfigured}>
+                                Adds hooks to ~/.claude/settings.json
+                              </Connection>
+                            )
+                          }
+                          right={
+                            <SmallButton disabled={!status} onClick={handleClaude}>
+                              {status?.claudeConfigured ? 'Disconnect' : 'Connect'}
+                            </SmallButton>
+                          }
+                        />
+                        <SettingRow
+                          icon={<AntigravityLogo size={28} />}
+                          title="Google Antigravity"
+                          subtitle={
+                            syncState === 'err' ? (
+                              <span role="alert" className="text-[#FF6961]">
+                                Could not change its settings
+                              </span>
+                            ) : (
+                              <Connection on={status?.antigravityConfigured}>
+                                Adds WindAI to its MCP servers
+                              </Connection>
+                            )
+                          }
+                          right={
+                            <SmallButton onClick={handleSyncMcp}>
+                              {syncState === 'ok' && (
+                                <Check
+                                  size={11}
+                                  weight="bold"
+                                  className="text-[#30D158]"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              {syncState === 'ok'
+                                ? 'Done'
+                                : status?.antigravityConfigured
+                                  ? 'Connect again'
+                                  : 'Connect'}
+                            </SmallButton>
+                          }
+                        />
+                      </Group>
+                    </>
+                  )}
+                </motion.div>
               </AnimatePresence>
             </main>
             <footer className="flex shrink-0 items-center gap-2 pt-3">
@@ -1250,9 +1257,7 @@ export function SettingsApp() {
           <UnsavedDialog
             onStay={() => setAskBeforeClose(false)}
             onDiscard={closeNow}
-            onSave={() =>
-              void save().then((ok) => (ok ? closeNow() : setAskBeforeClose(false)))
-            }
+            onSave={() => void save().then((ok) => (ok ? closeNow() : setAskBeforeClose(false)))}
           />
         )}
       </div>

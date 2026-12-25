@@ -19,6 +19,9 @@ export default defineConfig({
     outDir: resolve(__dirname, 'dist-renderer'),
     emptyOutDir: true,
     target: 'es2022',
+    rolldownOptions: {
+      input: ['index.html', 'ripple.html'].map((page) => resolve(__dirname, 'src/renderer', page)),
+    },
   },
   resolve: {
     alias: {

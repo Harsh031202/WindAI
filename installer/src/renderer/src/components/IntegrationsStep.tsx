@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from 'motion/react';
 import antigravityLogoUrl from '../assets/antigravity-official.png';
 import chromeLogoUrl from '../assets/chrome-official.png';
+import claudeLogoUrl from '../assets/claude-code.svg';
 import { APPLE_EASE } from '../motion';
 import { ToggleSwitch } from './ToggleSwitch';
 
@@ -8,8 +9,11 @@ interface IntegrationsStepProps {
   enableChrome: boolean;
   enableAntigravity: boolean;
   antigravityDetected: boolean;
+  enableClaude: boolean;
+  claudeDetected: boolean;
   onToggleChrome: (next: boolean) => void;
   onToggleAntigravity: (next: boolean) => void;
+  onToggleClaude: (next: boolean) => void;
   onBack: () => void;
   onInstall: () => void;
 }
@@ -18,8 +22,11 @@ export function IntegrationsStep({
   enableChrome,
   enableAntigravity,
   antigravityDetected,
+  enableClaude,
+  claudeDetected,
   onToggleChrome,
   onToggleAntigravity,
+  onToggleClaude,
   onBack,
   onInstall,
 }: IntegrationsStepProps) {
@@ -43,7 +50,7 @@ export function IntegrationsStep({
           transition={{ duration: 0.38, delay: 0.08, ease: APPLE_EASE }}
           className="m-0 mt-1 text-[12.5px] font-medium tracking-[-0.01em] text-white/50"
         >
-          Connect WindAI with Chrome and Antigravity
+          Connect WindAI with Chrome, Antigravity and Claude
         </motion.p>
       </div>
 
@@ -52,7 +59,7 @@ export function IntegrationsStep({
         initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.14, ease: APPLE_EASE }}
-        className="mt-5 rounded-[18px] bg-[#0E0E11] px-4 py-3.5"
+        className="mt-5 rounded-[18px] bg-[#0E0E11] px-4 py-2.5"
       >
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-white/[0.04]">
@@ -92,7 +99,7 @@ export function IntegrationsStep({
         initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.21, ease: APPLE_EASE }}
-        className="mt-2.5 rounded-[18px] bg-[#0E0E11] px-4 py-3.5"
+        className="mt-2.5 rounded-[18px] bg-[#0E0E11] px-4 py-2.5"
       >
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-white/[0.04]">
@@ -138,11 +145,62 @@ export function IntegrationsStep({
         </div>
       </motion.div>
 
+      {/* Card C — Claude Code */}
+      <motion.div
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.28, ease: APPLE_EASE }}
+        className="mt-2.5 rounded-[18px] bg-[#0E0E11] px-4 py-2.5"
+      >
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-white/[0.04]">
+            <img
+              src={claudeLogoUrl}
+              alt="Claude Code"
+              draggable={false}
+              className="h-[28px] w-[28px] object-contain select-none"
+            />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <label
+                  htmlFor="toggle-claude"
+                  className="cursor-pointer truncate text-[13.5px] font-semibold tracking-[-0.015em] text-white/95"
+                >
+                  Connect Claude Code
+                </label>
+                {claudeDetected ? (
+                  <span className="shrink-0 rounded-full bg-[#30D158]/[0.15] px-2 py-0.5 text-[10px] font-semibold tracking-[0.01em] text-[#30D158]">
+                    Detected
+                  </span>
+                ) : (
+                  <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold tracking-[0.01em] text-white/45">
+                    Not found
+                  </span>
+                )}
+              </div>
+              <ToggleSwitch
+                id="toggle-claude"
+                label="Connect Claude Code"
+                checked={enableClaude}
+                onChange={onToggleClaude}
+                activeColor="#D97757"
+                hideLabel
+              />
+            </div>
+            <p className="m-0 mt-0.5 truncate text-[11.5px] font-medium text-white/48">
+              Adds hooks to its settings to show live build progress
+            </p>
+          </div>
+        </div>
+      </motion.div>
+
       {/* Bottom Row */}
       <motion.div
         initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.36, delay: 0.28, ease: APPLE_EASE }}
+        transition={{ duration: 0.36, delay: 0.35, ease: APPLE_EASE }}
         className="mt-auto flex items-center justify-between pt-3"
       >
         <motion.button

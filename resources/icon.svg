@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<linearGradient id="xbg" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#24262d"/>
+<stop offset="1" stop-color="#050507"/>
+</linearGradient>
+<linearGradient id="xrim" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#fff" stop-opacity="0.7"/>
+<stop offset="0.35" stop-color="#fff" stop-opacity="0.14"/>
+<stop offset="1" stop-color="#fff" stop-opacity="0.21"/>
+</linearGradient>
+<clipPath id="xclip">
+<path d="M370 40H654C894 40 984 130 984 370V654C984 894 894 984 654 984H370C130 984 40 894 40 654V370C40 130 130 40 370 40Z"/>
+</clipPath>
+<linearGradient id="x1" x1="0" y1="262" x2="0" y2="736" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#ffffff"/>
+<stop offset="0.3" stop-color="#dfe6f2"/>
+<stop offset="0.62" stop-color="#8792a8"/>
+<stop offset="0.8" stop-color="#e9eff9"/>
+<stop offset="1" stop-color="#ffffff"/>
+</linearGradient>
+<linearGradient id="x2" x1="0" y1="262" x2="0" y2="736" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#f2f6ff"/>
+<stop offset="0.25" stop-color="#9aa6bd"/>
+<stop offset="0.6" stop-color="#39414f"/>
+<stop offset="1" stop-color="#1f242e"/>
+</linearGradient>
+<filter id="xs" x="-40%" y="-40%" width="180%" height="200%">
+<feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#000" flood-opacity="0.8"/>
+</filter>
+</defs>
+<g clip-path="url(#xclip)">
+<path d="M370 40H654C894 40 984 130 984 370V654C984 894 894 984 654 984H370C130 984 40 894 40 654V370C40 130 130 40 370 40Z" fill="url(#xbg)"/>
+<g filter="url(#xs)" transform="translate(512 512) scale(.9) translate(-512 -499)">
+<polygon points="287,736 427,736 582,322 442,322" fill="url(#x2)"/>
+<polygon points="597,736 737,736 892,262 752,322" fill="url(#x2)"/>
+<polygon points="132,262 272,322 427,736 287,736" fill="url(#x1)"/>
+<polygon points="442,322 582,322 737,736 597,736" fill="url(#x1)"/>
+</g>
+<path d="M370 40H654C894 40 984 130 984 370V654C984 894 894 984 654 984H370C130 984 40 894 40 654V370C40 130 130 40 370 40Z" fill="none" stroke="url(#xrim)" stroke-width="14"/>
+</g>
+</svg>

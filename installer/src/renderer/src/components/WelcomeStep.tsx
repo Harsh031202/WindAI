@@ -13,11 +13,13 @@ interface WelcomeStepProps {
   createSubfolder: boolean;
   launchAtStartup: boolean;
   createDesktopShortcut: boolean;
+  createStartMenuShortcut: boolean;
   introPhase: IntroPhase;
   onChangeDir: () => void;
   onToggleCreateSubfolder: (next: boolean) => void;
   onToggleStartup: (next: boolean) => void;
   onToggleDesktopShortcut: (next: boolean) => void;
+  onToggleStartMenuShortcut: (next: boolean) => void;
   onInstall: () => void;
 }
 
@@ -30,11 +32,13 @@ export function WelcomeStep({
   createSubfolder,
   launchAtStartup,
   createDesktopShortcut,
+  createStartMenuShortcut,
   introPhase,
   onChangeDir,
   onToggleCreateSubfolder,
   onToggleStartup,
   onToggleDesktopShortcut,
+  onToggleStartMenuShortcut,
   onInstall,
 }: WelcomeStepProps) {
   const heroSlotRef = useRef<HTMLDivElement | null>(null);
@@ -161,13 +165,22 @@ export function WelcomeStep({
             onChange={onToggleStartup}
             activeColor="#30D158"
           />
-          <ToggleSwitch
-            id="toggle-desktop"
-            label="Create Desktop shortcut"
-            checked={createDesktopShortcut}
-            onChange={onToggleDesktopShortcut}
-            activeColor="#0A84FF"
-          />
+          <div className="grid grid-cols-2 gap-8">
+            <ToggleSwitch
+              id="toggle-desktop"
+              label="Desktop shortcut"
+              checked={createDesktopShortcut}
+              onChange={onToggleDesktopShortcut}
+              activeColor="#0A84FF"
+            />
+            <ToggleSwitch
+              id="toggle-start-menu"
+              label="Start menu shortcut"
+              checked={createStartMenuShortcut}
+              onChange={onToggleStartMenuShortcut}
+              activeColor="#0A84FF"
+            />
+          </div>
         </div>
 
         {/* Bottom Action */}

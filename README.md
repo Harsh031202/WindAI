@@ -39,6 +39,14 @@ Write down what you need to do, add a time, and the island reminds you.
 
 <img src="docs/images/tasks.png" width="640" alt="The Tasks tab">
 
+### Clipboard
+
+Whatever you copy in any program lands in the Clipboard tab. You can also start dragging a text, a link, a picture or a file, and the pill opens into a square to drop it on. Everything waits there until you sign out, restart or shut down the PC, and pinned things stay after that too. Click one to copy it again, or add a text yourself with +.
+
+### Search
+
+The magnifier in the island finds any file or folder on your PC by its name while you type. The best match is already open next to the list: the pages of a PDF, the text of a Word document, the cells of a spreadsheet, a photo, or what a folder holds. Use the arrow keys to look through the results and Enter to open one. You can also show it in its folder or copy it.
+
 ### Downloads and file copies
 
 Follow Chrome downloads, File Explorer copies, 7-Zip and WinRAR at a glance.
@@ -47,7 +55,7 @@ Follow Chrome downloads, File Explorer copies, 7-Zip and WinRAR at a glance.
 
 ### Live progress from your coding agent
 
-The Build tab shows what an AI coding agent is working on, step by step. Google Antigravity can be connected during setup. Other agents can use the included MCP server, [`resources/island-mcp.mjs`](resources/island-mcp.mjs).
+The Build tab shows what an AI coding agent is working on, step by step. Google Antigravity and Claude Code can be connected during setup, and Claude Code also in Settings, under Connections. For Claude Code this adds hooks to `~/.claude/settings.json` that report its task list and current step to WindAI on this PC (Claude Code 2.1.335 or newer). Disconnecting there or uninstalling takes them out again. Other agents can use the included MCP server, [`resources/island-mcp.mjs`](resources/island-mcp.mjs).
 
 <img src="docs/images/build.png" width="640" alt="The Build tab with four steps, two of them done">
 
@@ -83,7 +91,7 @@ The extension adds Chrome downloads, web messages, quick replies and better medi
 | Move the mouse to the top centre of the screen | Bring back a hidden pill |
 | Right-click the tray icon | Open Settings, restart or quit |
 
-While WindAI runs, it replaces the notification banners in the corner of Windows. You can turn that off under **Settings → Notifications → WindAI-Only notifications**.
+While WindAI runs, it replaces the notification banners in the corner of Windows. You can turn that off under **Settings → Notifications → Only in WindAI**.
 
 ### Updates
 
@@ -91,10 +99,13 @@ WindAI looks for new releases by itself and tells you when one is ready. Install
 
 ## Privacy
 
-WindAI has no account, no ads and no analytics. Your tasks, settings and notifications stay on your PC. Tasks and settings are saved in `%APPDATA%\WindAI`.
+WindAI has no account, no ads and no analytics. Your tasks, clipboard, settings and notifications stay on your PC. Tasks, the clipboard and settings are saved in `%APPDATA%\WindAI`. The clipboard keeps what you copy, drop or type there. It leaves out whatever a password manager or browser marks as private.
 
 - The Chrome extension can read the pages you visit, because it has to find media and messages. It sends what it finds only to WindAI on the same PC (`127.0.0.1`).
+- Search keeps the names of your files in memory only, and reads a file only to show you its preview. Neither leaves your PC.
 - WindAI goes online to check GitHub for updates and to load website icons and cover art. Icons can come from the website itself, Google or DuckDuckGo, so those services see which site an icon is for.
+- When you open the Media tab while a music service plays, WindAI looks up the lyrics at [LRCLIB](https://lrclib.net). It sends the song's title, artist and length, nothing else. You can turn this off under **Settings → Music**.
+- The weather comes from [Open-Meteo](https://open-meteo.com). It gets the name you type when you look for a city, and the position of the city you choose.
 
 ## Build it yourself
 

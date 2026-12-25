@@ -89,6 +89,11 @@ body,
   background: rgba(255, 255, 255, 0.28);
 }
 
+/* A page of a document is white. */
+.island-scroll.bg-white::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.28);
+}
+
 .island-time-input::-webkit-calendar-picker-indicator {
   filter: invert(1);
   opacity: 0.55;
@@ -367,6 +372,108 @@ body,
   }
 }
 
+/* The open tab of the dock widens to show its name; the others are only icons. */
+.dock-thumb {
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+.dock-label {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-columns 300ms var(--spring-ease, cubic-bezier(0.22, 1, 0.36, 1)),
+    opacity 180ms ease-out;
+}
+
+.dock-label > span {
+  min-width: 0;
+  overflow: hidden;
+  text-indent: 6px;
+  white-space: nowrap;
+}
+
+.dock-tab[aria-selected='true'] > .dock-thumb {
+  opacity: 1;
+}
+
+.dock-tab[aria-selected='true'] > .dock-label {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-label {
+    transition: none;
+  }
+}
+
+/* ---------- Clipboard: the drop square, its tray and the tiles ---------- */
+
+.drop-frame {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  /* 24 dashes around, whatever the length of the outline. */
+  stroke-dasharray: 2 2;
+  transition:
+    stroke 220ms ease,
+    stroke-dasharray 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.drop-frame[data-ready] {
+  stroke: rgba(255, 255, 255, 0.72);
+}
+
+/* The dashes close into one line around what is kept. */
+.drop-frame[data-kept] {
+  stroke: rgba(48, 209, 88, 0.75);
+  stroke-dasharray: 4 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drop-frame[data-ready] {
+    animation: drop-frame-run 0.9s linear infinite;
+  }
+}
+
+@keyframes drop-frame-run {
+  to {
+    stroke-dashoffset: -4;
+  }
+}
+
+.shelf-tray-back {
+  background: linear-gradient(#3b3e47, #24262d);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -14px 18px rgba(0, 0, 0, 0.35);
+}
+
+.shelf-tray-front {
+  background: linear-gradient(rgba(122, 128, 143, 0.95), rgba(66, 70, 82, 0.99));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.3),
+    0 -3px 8px rgba(0, 0, 0, 0.28);
+}
+
+.shelf-sheet {
+  background: linear-gradient(165deg, #ffffff 20%, #cfd4df);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 4px 10px rgba(0, 0, 0, 0.38);
+}
+
+.shelf-tile {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.07));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 2px 5px rgba(0, 0, 0, 0.3);
+}
+
 /* ---------- Quality presets: Balanced and Extreme (Lite uses none of this) ---------- */
 
 [data-springs] {
@@ -525,9 +632,19 @@ body,
     mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
   }
 
+  /* A document has its own card, and would only look dirty at the bottom. */
+  [data-preview] .island-scroll {
+    mask-image: none;
+  }
+
   /* A list that fits must end before that fade starts. */
   #panel-inbox .island-scroll {
     padding-bottom: 8px;
+  }
+
+  /* The volume box has less room below its last slider. */
+  > .island-scroll {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 12px), transparent);
   }
 }
 
@@ -543,6 +660,530 @@ body,
 
 [data-cover-card] .media-inset ~ div button.bg-black\/45:hover {
   background-color: rgba(255, 255, 255, 0.22);
+}
+
+/* ---------- Control center ---------- */
+
+/* Parts that make room for each other: one is gone before the next one shows. */
+.control-part {
+  transition:
+    opacity 260ms ease 130ms,
+    scale 420ms cubic-bezier(0.22, 1, 0.36, 1) 130ms;
+}
+
+.control-part[data-gone] {
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 130ms ease,
+    scale 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Below a network or device that filled the island: it has to shrink out of the way first. */
+.control-under:not([data-gone]) {
+  transition-delay: 320ms;
+}
+
+.control-part[data-gone]:not(header) {
+  scale: 0.97;
+}
+
+/* The fill is a second copy of the slider, cut off where the value ends. */
+.fill-slider {
+  forced-color-adjust: none;
+
+  /* 1px further out than the slider, or its edge is half dark where it falls between two pixels. */
+  .fill {
+    clip-path: inset(-1px calc(100% - var(--v) * 1%) -1px -1px);
+    transition: clip-path 130ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* The pointer sets the value where it is, not where a handle would allow it. */
+  input::-webkit-slider-thumb {
+    appearance: none;
+    width: 1px;
+    height: 1px;
+  }
+
+  &:has(input:focus-visible) {
+    outline: 2px solid var(--ios-blue);
+    outline-offset: 2px;
+  }
+}
+
+.control-sun {
+  rotate: calc(var(--v) * 2.7deg);
+  transition: rotate 130ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The brightness slider alone on the screen, over whatever is there. */
+.control-aside .fill-slider {
+  background-color: rgba(18, 18, 22, 0.72);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+}
+
+/* The big tile takes all the room this leaves, so it pushes and never covers. */
+.control-side {
+  transition:
+    margin-left 560ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 300ms ease;
+}
+
+.control-side[data-gone] {
+  margin-left: -208px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A drop of colour, large enough to cover its tile from where it was clicked. */
+.control-fill {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 400%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #0a74ee 84%, #5cb8ff 95%, transparent);
+  translate: -50% -50%;
+  scale: 0;
+  transition: scale 640ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+:is([aria-checked='true'], [data-on]) .control-fill {
+  scale: 1;
+}
+
+.focus-ring {
+  transition: stroke-dashoffset 1s linear;
+}
+
+.stats-ring {
+  transition:
+    stroke-dashoffset 700ms cubic-bezier(0.22, 1, 0.36, 1),
+    stroke 300ms ease;
+}
+
+/* Weather icons: every part is its own picture and moves without being drawn again. */
+.weather-icon {
+  position: relative;
+  display: block;
+  flex: none;
+
+  > span {
+    position: absolute;
+    transform: translate(-50%, -50%);
+  }
+
+  > span > * {
+    display: block;
+    width: 100%;
+  }
+
+  [data-part='drop'] img {
+    rotate: 14deg;
+  }
+
+  i {
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 180, 60, 0.5), transparent 68%);
+  }
+
+  &[data-moving] :is([data-part='cloud'], [data-part='dark'], [data-part='bolt']) img {
+    filter: drop-shadow(0 2px 5px rgba(12, 18, 58, 0.42));
+  }
+
+  &[data-moving] {
+    [data-move='spin'] > * {
+      animation: weather-spin 26s linear var(--ahead) infinite;
+    }
+
+    [data-move='drift'] > * {
+      animation: weather-drift 7s ease-in-out var(--ahead) infinite;
+    }
+
+    [data-move='sway'] > * {
+      animation: weather-sway 9s ease-in-out var(--ahead) infinite;
+    }
+
+    [data-move='rock'] > * {
+      animation: weather-rock 7s ease-in-out var(--ahead) infinite;
+    }
+
+    [data-move='pulse'] > * {
+      animation: weather-pulse 5s ease-in-out var(--ahead) infinite;
+    }
+
+    [data-move='twinkle'] > * {
+      animation: weather-twinkle 3s ease-in-out var(--ahead) infinite;
+    }
+
+    [data-move='flash'] > * {
+      animation: weather-flash 3.4s ease-in-out var(--ahead) infinite;
+    }
+
+    [data-move='fall'] > * {
+      animation: weather-fall var(--time) linear var(--ahead) infinite;
+    }
+
+    [data-move='snow'] > * {
+      animation: weather-snow var(--time) linear var(--ahead) infinite;
+    }
+  }
+}
+
+@keyframes weather-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes weather-drift {
+  50% {
+    translate: 3.5% 0;
+  }
+}
+
+@keyframes weather-sway {
+  50% {
+    translate: -5% 0;
+  }
+}
+
+@keyframes weather-rock {
+  50% {
+    rotate: 7deg;
+  }
+}
+
+@keyframes weather-pulse {
+  50% {
+    scale: 1.1;
+    opacity: 0.75;
+  }
+}
+
+@keyframes weather-twinkle {
+  50% {
+    scale: 0.62;
+    opacity: 0.5;
+  }
+}
+
+@keyframes weather-flash {
+  0%,
+  46%,
+  54%,
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+
+  48%,
+  52% {
+    scale: 0.97;
+    opacity: 0.25;
+  }
+
+  50% {
+    scale: 1.07;
+    opacity: 1;
+  }
+}
+
+@keyframes weather-fall {
+  0% {
+    translate: 0 -70%;
+    opacity: 0;
+  }
+
+  22%,
+  62% {
+    opacity: 1;
+  }
+
+  100% {
+    translate: -12% 62%;
+    opacity: 0;
+  }
+}
+
+@keyframes weather-snow {
+  0% {
+    translate: 0 -70%;
+    opacity: 0;
+  }
+
+  25%,
+  65% {
+    opacity: 1;
+  }
+
+  100% {
+    translate: 14% 62%;
+    rotate: 110deg;
+    opacity: 0;
+  }
+}
+
+.weather-hours {
+  scrollbar-width: none;
+  --left: 0px;
+  --right: 0px;
+  mask-image: linear-gradient(
+    to right,
+    transparent var(--left),
+    #000 calc(var(--left) + 14px) calc(100% - var(--right) - 14px),
+    transparent calc(100% - var(--right))
+  );
+
+  /* Room for the arrows. */
+  &[data-left] {
+    --left: 38px;
+  }
+
+  &[data-right] {
+    --right: 38px;
+  }
+}
+
+.weather-arrow {
+  position: absolute;
+  top: 42px;
+  display: flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.95);
+  cursor: pointer;
+}
+
+.weather-arrow:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.control-caret {
+  transition: rotate 420ms var(--spring-ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+[aria-expanded='true'] > .control-caret {
+  rotate: 180deg;
+}
+
+[data-springs] .control-tile {
+  transition: scale 420ms var(--spring-ease);
+}
+
+[data-springs] .control-tile:has(.flip:active) {
+  scale: 0.975;
+  transition-duration: 90ms;
+}
+
+.control-rows {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent);
+}
+
+.control-rows button:focus-visible {
+  outline-offset: -2px; /* the list would cut off a ring around the row */
+}
+
+.control-in-use {
+  color: var(--ios-blue);
+}
+
+[data-glass] .control-in-use {
+  color: #5cb0ff;
+}
+
+/* Edge would add its own eye next to ours. */
+.control-password::-ms-reveal {
+  display: none;
+}
+
+@keyframes control-shake {
+  20% {
+    translate: -7px;
+  }
+  40% {
+    translate: 6px;
+  }
+  60% {
+    translate: -4px;
+  }
+  80% {
+    translate: 3px;
+  }
+}
+
+/* The round place an icon has on its tile, at the size of a grown card. */
+.control-badge {
+  position: absolute;
+  inset: -17px;
+  overflow: hidden;
+  border-radius: 50%;
+  background-color: rgba(255, 255, 255, 0.12);
+
+  .control-fill {
+    width: 125%;
+  }
+}
+
+/* A thin light that glides around while something connects. */
+.control-arc {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(transparent 25%, rgba(255, 255, 255, 0.95));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+
+  .control-badge > & {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .control-shake {
+    animation: control-shake 380ms ease;
+  }
+
+  .control-arc {
+    animation: ring-spin 1.1s linear infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .control-part,
+  .control-part *,
+  .control-sun {
+    transition: none;
+  }
+}
+
+/* ---------- Lyrics in the Media tab ---------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .media-cover {
+    transition: height 380ms var(--spring-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+}
+
+.lyrics {
+  position: absolute;
+  inset: 38px 0 0;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  animation: swap-fade 300ms ease-out backwards;
+  transition: opacity 300ms ease;
+
+  &[data-paused] {
+    opacity: 0.62;
+  }
+}
+
+/* The old line fades to nothing, then the new one comes up from nothing. Nothing moves. */
+.lyrics-slot {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  animation: swap-fade calc(var(--pace) * 850ms) ease-in-out calc(var(--pace) * 550ms) backwards;
+
+  &[data-leaving] {
+    animation: lyric-out calc(var(--pace) * 600ms) ease-in-out forwards;
+  }
+}
+
+.lyrics-line {
+  margin: 0;
+  font-size: 24px;
+  line-height: 29px;
+  font-weight: 600;
+  letter-spacing: -0.026em;
+  text-wrap: balance;
+
+  &[data-size='m'] {
+    font-size: 21px;
+    line-height: 26px;
+  }
+
+  &[data-size='s'] {
+    font-size: 17.5px;
+    line-height: 22px;
+  }
+
+  /* The last rows of a line that is longer still are cut, so it never covers the controls. */
+  &[data-size='xs'] {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    font-size: 13.5px;
+    line-height: 16.5px;
+  }
+
+  [data-glass] & {
+    text-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.55),
+      0 0 calc(5px + var(--beat, 0) * 16px)
+        color-mix(in srgb, var(--accent) calc(20% + var(--beat, 0) * 70%), transparent);
+  }
+}
+
+@keyframes lyric-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.lyrics-dots {
+  display: inline-flex;
+  gap: 7px;
+
+  > span {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #fff;
+    animation: lyric-dot linear both;
+
+    [data-paused] & {
+      animation-play-state: paused;
+    }
+  }
+}
+
+@keyframes lyric-dot {
+  from {
+    opacity: 0.24;
+  }
+  to {
+    opacity: 0.95;
+  }
+}
+
+/* Without times the words wait for the reader to scroll. */
+.lyrics-words {
+  height: 100%;
+  padding: 10px 0 20px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 560;
+  text-align: center;
+  white-space: pre-line;
+  color: rgba(255, 255, 255, 0.88);
+  mask-image: linear-gradient(transparent, #000 18px calc(100% - 18px), transparent);
 }
 
 /* ---------- Music effect: waves ---------- */

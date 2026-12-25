@@ -13,7 +13,7 @@ import type {
   NativeProgressItem,
   TodoItem,
 } from '@shared/types';
-import { AntigravityLogo } from './AntigravityLogo';
+import { AgentLogo, agentAccent } from './AgentLogo';
 import { MediaSourceBadge } from './MediaSourceBadge';
 
 interface HoverViewProps {
@@ -159,12 +159,20 @@ export function HoverView({
           </>
         ) : isBuildRunning && build ? (
           <>
-            <AntigravityLogo active size={14} color="#0A84FF" iconDataUrl={officialAgIcon} />
+            <AgentLogo
+              agent={build.agent}
+              active={!build.waiting}
+              size={14}
+              iconDataUrl={officialAgIcon}
+            />
             <span className="truncate text-[12px] font-medium text-white/95">
               {build.sessionTitle}
             </span>
             {build.tasks.length > 0 && (
-              <span className="tabular-nums-tight shrink-0 text-[11px] font-semibold text-[#0A84FF]">
+              <span
+                className="tabular-nums-tight shrink-0 text-[11px] font-semibold"
+                style={{ color: agentAccent(build.agent) }}
+              >
                 {build.tasks.filter((t) => t.status === 'done').length}/{build.tasks.length}
               </span>
             )}

@@ -6,12 +6,23 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
-import { GearSix } from '@phosphor-icons/react';
+import {
+  Bell,
+  ClipboardText,
+  GearSix,
+  ListChecks,
+  MagnifyingGlass,
+  MusicNotes,
+  Robot,
+  SlidersHorizontal,
+  type Icon,
+} from '@phosphor-icons/react';
 import { motion } from 'motion/react';
-import { ISLAND_SPRING } from '@renderer/motion';
 import { useMediaStore } from '@renderer/store/mediaStore';
 import type { ClockParts } from '@renderer/utils/time';
 import type {
+  AppSettings,
+  BigTile,
   BuildSession,
   ChromeDownloadsState,
   DownloadCommand,
@@ -22,12 +33,15 @@ import type {
   TodoItem,
   UpdateTodoInput,
 } from '@shared/types';
+import { agentAccent } from './AgentLogo';
 import { BuildPanel } from './BuildPanel';
+import { ControlPanel } from './ControlPanel';
 import { InboxPanel } from './InboxPanel';
 import { MediaPanel } from './MediaPanel';
+import { ShelfPanel } from './ShelfPanel';
 import { TodoPanel } from './TodoPanel';
 
-export type IslandTab = 'todos' | 'inbox' | 'media' | 'build';
+export type IslandTab = 'control' | 'todos' | 'inbox' | 'media' | 'clipboard' | 'build';
 
 /** Everything around a panel: 12px padding twice, the 34px header and the 10px gap. */
 const CHROME_HEIGHT = 68;
@@ -37,13 +51,16 @@ export const PANEL_HEIGHT = 284;
 export interface FitHeights {
   todos?: number;
   inbox?: number;
+  clipboard?: number;
 }
 
-const TAB_LABELS: Record<IslandTab, string> = {
-  todos: 'Tasks',
-  inbox: 'Inbox',
-  media: 'Media',
-  build: 'Build',
+const DOCK: Record<IslandTab, { label: string; Icon: Icon }> = {
+  control: { label: 'Controls', Icon: SlidersHorizontal },
+  todos: { label: 'Tasks', Icon: ListChecks },
+  inbox: { label: 'Inbox', Icon: Bell },
+  media: { label: 'Media', Icon: MusicNotes },
+  clipboard: { label: 'Clipboard', Icon: ClipboardText },
+  build: { label: 'Build', Icon: Robot },
 };
 
 interface ExpandedViewProps {
@@ -53,8 +70,9 @@ interface ExpandedViewProps {
   activeTab: IslandTab;
   /** Open height of the whole island. */
   height: number;
-  /** Open heights that fit the Tasks and Inbox content; must be a stable function. */
+  /** Open heights that fit the Tasks, Inbox and Clipboard content; must be a stable function. */
   onFit: (heights: FitHeights) => void;
+  onOpenSearch: () => void;
   onOpenSettings: () => void;
   onSelectTab: (tab: IslandTab) => void;
   todos: TodoItem[];
@@ -70,6 +88,13 @@ interface ExpandedViewProps {
   antigravityIconDataUrl?: string | null;
   inlineRepliesEnabled?: boolean;
   todoInputRef: RefObject<HTMLInputElement | null>;
+  settings: AppSettings;
+  /** Follows `settings.bigTile` once the island is open enough to show the change. */
+  bigTile: BigTile;
+  mixerOpen: boolean;
+  onMixerOpen: (open: boolean) => void;
+  /** Fades the island out while brightness slides; must be a stable function. */
+  onDim: (dim: boolean) => void;
   onInputFocusChange: (focused: boolean) => void;
   onAddTodo: (title: string, remindAt: number | null) => Promise<void>;
   onUpdateTodo: (input: UpdateTodoInput) => Promise<void>;
@@ -95,6 +120,7 @@ export function ExpandedView({
   activeTab,
   height,
   onFit,
+  onOpenSearch,
   onOpenSettings,
   onSelectTab,
   todos,
@@ -110,6 +136,11 @@ export function ExpandedView({
   antigravityIconDataUrl,
   inlineRepliesEnabled = true,
   todoInputRef,
+  settings,
+  bigTile,
+  mixerOpen,
+  onMixerOpen,
+  onDim,
   onInputFocusChange,
   onAddTodo,
   onUpdateTodo,
@@ -130,8 +161,11 @@ export function ExpandedView({
   const tabRefs = useRef<Partial<Record<IslandTab, HTMLButtonElement | null>>>({});
   const todosRef = useRef<HTMLDivElement | null>(null);
   const inboxRef = useRef<HTMLDivElement | null>(null);
+  const clipboardRef = useRef<HTMLDivElement | null>(null);
   const mediaSessions = useMediaStore((s) => s.sessions);
   const [viewedDoneKey, setViewedDoneKey] = useState<string | null>(null);
+  /** A network or device fills the whole island. */
+  const [cardOpen, setCardOpen] = useState(false);
 
   const pendingCount = todos.filter((t) => !t.completed).length;
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -158,6 +192,26 @@ export function ExpandedView({
       build.state === 'error' ||
       (build.state === 'done' && buildDoneKey !== viewedDoneKey));
 
+  const badges: Partial<Record<IslandTab, { text: string; color: string; pulse?: boolean }>> = {};
+  if (activeTransferCount > 0) {
+    badges.inbox = { text: `${activeTransferCount} active transfer`, color: '#0A84FF' };
+  } else if (unreadCount > 0) {
+    badges.inbox = { text: `${unreadCount} unread`, color: '#0A84FF' };
+  }
+  if (isAnyMediaPlaying) badges.media = { text: 'playing', color: mediaAccent };
+  if (showBuildTabDot && build) {
+    badges.build = {
+      text: build.state,
+      color:
+        build.state === 'error'
+          ? '#FF453A'
+          : build.state === 'running'
+            ? agentAccent(build.agent)
+            : '#30D158',
+      pulse: build.state === 'running',
+    };
+  }
+
   const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
     e.preventDefault();
@@ -173,12 +227,13 @@ export function ExpandedView({
   useLayoutEffect(() => {
     const todosEl = todosRef.current;
     const inboxEl = inboxRef.current;
-    if (!todosEl || !inboxEl) return;
+    const clipboardEl = clipboardRef.current;
+    if (!todosEl || !inboxEl || !clipboardEl) return;
     const measure = () => {
       // Computed style ignores the opening scale animation and keeps fractions.
       const fit = (el: HTMLElement) =>
         Math.ceil(parseFloat(getComputedStyle(el).height)) + CHROME_HEIGHT;
-      onFit({ todos: fit(todosEl), inbox: fit(inboxEl) });
+      onFit({ todos: fit(todosEl), inbox: fit(inboxEl), clipboard: fit(clipboardEl) });
     };
     measure();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -188,12 +243,61 @@ export function ExpandedView({
     });
     observer.observe(todosEl);
     observer.observe(inboxEl);
+    observer.observe(clipboardEl);
     return () => {
       clearTimeout(timer);
       observer.disconnect();
     };
   }, [onFit]);
 
+  const dockTab = (tab: IslandTab) => {
+    const { label, Icon } = DOCK[tab];
+    const selected = activeTab === tab;
+    const badge = badges[tab];
+    const count = tab === 'todos' && pendingCount > 0 ? pendingCount : null;
+    return (
+      <button
+        key={tab}
+        ref={(el) => {
+          tabRefs.current[tab] = el;
+        }}
+        type="button"
+        role="tab"
+        title={selected ? undefined : label}
+        id={`tab-${tab}`}
+        aria-label={[label, count && `${count} left`, badge?.text].filter(Boolean).join(', ')}
+        aria-selected={selected}
+        aria-controls={`panel-${tab}`}
+        tabIndex={selected ? 0 : -1}
+        onClick={() => onSelectTab(tab)}
+        onKeyDown={handleTabKeyDown}
+        className={`dock-tab relative flex h-7 cursor-pointer items-center rounded-full border-0 bg-transparent px-[6px] text-[11.5px] font-medium transition-colors ${
+          selected ? 'text-white/95' : 'text-white/55 hover:text-white/95'
+        }`}
+      >
+        <span aria-hidden="true" className="dock-thumb absolute inset-0 rounded-full bg-[#1A1A1E]" />
+        <span className="relative">
+          <Icon size={16} weight={selected ? 'fill' : 'bold'} aria-hidden="true" />
+          {badge && (
+            <span
+              className={`absolute -right-[3px] -top-[2px] h-1.5 w-1.5 rounded-full ${
+                badge.pulse ? 'build-dot-active' : ''
+              }`}
+              style={{ backgroundColor: badge.color }}
+            />
+          )}
+        </span>
+        <span className="dock-label relative">
+          <span>{label}</span>
+        </span>
+        {count && (
+          <span className="tabular-nums-tight relative ml-1 text-[10.5px] text-white/55">
+            {count}
+          </span>
+        )}
+      </button>
+    );
+  };
 
   return (
     <div
@@ -202,9 +306,14 @@ export function ExpandedView({
       style={{ height }}
       className="flex w-[432px] flex-col gap-2.5 p-3"
     >
-      <header className="flex h-[34px] shrink-0 items-center gap-1.5 px-0.5">
-        <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          <span className="tabular-clock shrink-0 text-[14px] font-semibold leading-none">
+      <header
+        data-gone={cardOpen || undefined}
+        inert={cardOpen}
+        className="control-part control-under flex h-[34px] shrink-0 items-center gap-1.5 px-0.5"
+      >
+        {/* One line high, so a date without room for all of it wraps out of sight. */}
+        <div className="flex h-4 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden">
+          <span className="tabular-clock shrink-0 text-[14px] font-semibold leading-4">
             <span className="text-white/95">{clock.hhmm}</span>
             {clock.ss ? <span className="text-white/55">:{clock.ss}</span> : null}
             {clock.ampm ? (
@@ -213,7 +322,7 @@ export function ExpandedView({
               </span>
             ) : null}
           </span>
-          <span className="truncate text-[11.5px] font-medium leading-none text-white/55">
+          <span className="whitespace-nowrap text-[11.5px] font-medium leading-4 text-white/55">
             {clock.dateLabel}
           </span>
         </div>
@@ -221,79 +330,19 @@ export function ExpandedView({
         <div
           role="tablist"
           aria-label="Panel view"
-          className="flex shrink-0 items-center rounded-[20px] bg-[#0E0E11] p-1"
+          className="flex h-[34px] shrink-0 items-center rounded-full bg-[#0E0E11] p-[3px]"
         >
-          {tabs.map((tab) => {
-            const selected = activeTab === tab;
-            return (
-              <button
-                key={tab}
-                ref={(el) => {
-                  tabRefs.current[tab] = el;
-                }}
-                type="button"
-                role="tab"
-                id={`tab-${tab}`}
-                aria-selected={selected}
-                aria-controls={`panel-${tab}`}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => onSelectTab(tab)}
-                onKeyDown={handleTabKeyDown}
-                className="relative cursor-pointer rounded-[16px] border-0 bg-transparent px-2.5 py-1 text-[11.5px] font-medium transition-colors"
-              >
-                {selected && (
-                  <motion.span
-                    layoutId="island-segment-thumb"
-                    transition={ISLAND_SPRING}
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-[16px] bg-[#1A1A1E]"
-                  />
-                )}
-                <span
-                  className={`relative z-10 flex items-center gap-1 ${
-                    selected ? 'text-white/95' : 'text-white/55 hover:text-white/95'
-                  }`}
-                >
-                  <span>{TAB_LABELS[tab]}</span>
-                  {tab === 'todos' && pendingCount > 0 && (
-                    <span className="tabular-nums-tight text-[10.5px] text-white/55">
-                      {pendingCount}
-                    </span>
-                  )}
-                  {tab === 'inbox' && (unreadCount > 0 || activeTransferCount > 0) && (
-                    <span
-                      aria-label={
-                        activeTransferCount > 0
-                          ? `${activeTransferCount} active transfer`
-                          : `${unreadCount} unread`
-                      }
-                      className="h-1.5 w-1.5 rounded-full bg-[#0A84FF]"
-                    />
-                  )}
-                  {tab === 'media' && isAnyMediaPlaying && (
-                    <span
-                      aria-label="Playing"
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{ backgroundColor: mediaAccent }}
-                    />
-                  )}
-                  {tab === 'build' && showBuildTabDot && build && (
-                    <span
-                      aria-label={build.state}
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        build.state === 'error'
-                          ? 'bg-[#FF453A]'
-                          : build.state === 'running'
-                            ? 'build-dot-active bg-[#0A84FF]'
-                            : 'bg-[#30D158]'
-                      }`}
-                    />
-                  )}
-                </span>
-              </button>
-            );
-          })}
+          {tabs.map(dockTab)}
         </div>
+        <button
+          type="button"
+          onClick={onOpenSearch}
+          aria-label="Search files"
+          title="Search files"
+          className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-white/55 transition-colors hover:bg-white/[0.08] hover:text-white/95"
+        >
+          <MagnifyingGlass size={16} weight="bold" aria-hidden="true" />
+        </button>
         <button
           type="button"
           onClick={onOpenSettings}
@@ -305,8 +354,42 @@ export function ExpandedView({
         </button>
       </header>
 
-      {/* All 4 tab panels remain persistently mounted for zero first-switch jank (GPU-only toggling) */}
-      <div className="relative min-h-0 flex-1 overflow-hidden">
+      {/* All tab panels remain persistently mounted for zero first-switch jank (GPU-only toggling) */}
+      <div
+        // In the control center a network or device grows past this box, over the whole island.
+        className={`relative min-h-0 flex-1 ${activeTab === 'control' ? '' : 'overflow-hidden'}`}
+      >
+        <motion.div
+          key="control"
+          id="panel-control"
+          role="tabpanel"
+          aria-labelledby="tab-control"
+          aria-hidden={activeTab !== 'control'}
+          animate={{
+            opacity: activeTab === 'control' ? 1 : 0,
+            y: activeTab === 'control' ? 0 : 4,
+          }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            pointerEvents: activeTab === 'control' ? 'auto' : 'none',
+            visibility: activeTab === 'control' ? 'visible' : 'hidden',
+            transform: 'translate3d(0,0,0)',
+          }}
+        >
+          <ControlPanel
+            active={activeTab === 'control'}
+            settings={settings}
+            bigTile={bigTile}
+            mixerOpen={mixerOpen}
+            onMixerOpen={onMixerOpen}
+            onDim={onDim}
+            onCard={setCardOpen}
+            onInputFocusChange={onInputFocusChange}
+          />
+        </motion.div>
+
         <motion.div
           ref={todosRef}
           key="todos"
@@ -383,6 +466,31 @@ export function ExpandedView({
         </motion.div>
 
         <motion.div
+          ref={clipboardRef}
+          key="clipboard"
+          id="panel-clipboard"
+          role="tabpanel"
+          aria-labelledby="tab-clipboard"
+          aria-hidden={activeTab !== 'clipboard'}
+          animate={{
+            opacity: activeTab === 'clipboard' ? 1 : 0,
+            y: activeTab === 'clipboard' ? 0 : 4,
+          }}
+          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          style={{
+            position: 'absolute',
+            inset: '0 0 auto',
+            maxHeight: 356 - CHROME_HEIGHT,
+            pointerEvents: activeTab === 'clipboard' ? 'auto' : 'none',
+            visibility: activeTab === 'clipboard' ? 'visible' : 'hidden',
+            transform: 'translate3d(0,0,0)',
+          }}
+          className="flex flex-col"
+        >
+          <ShelfPanel active={activeTab === 'clipboard'} onInputFocusChange={onInputFocusChange} />
+        </motion.div>
+
+        <motion.div
           key="media"
           id="panel-media"
           role="tabpanel"
@@ -409,6 +517,7 @@ export function ExpandedView({
             orbitalEdgeUrl={mediaOrbitalEdgeUrl}
             accentColor={mediaAccent}
             coverCard={mediaCoverCard}
+            showLyrics={settings.showLyrics}
             bridgeConnected={downloads.bridgeConnected}
             chromeMediaCount={downloads.chromeMediaCount}
             onCommand={onMediaCommand}

@@ -16,8 +16,8 @@
       {
         "label": "main",
         "title": "WindAI Island",
-        "width": 600,
-        "height": 440,
+        "width": 720,
+        "height": 560,
         "transparent": true,
         "decorations": false,
         "alwaysOnTop": true,

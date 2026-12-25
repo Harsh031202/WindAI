@@ -42,6 +42,7 @@ const FALLBACK_DEFAULTS: InstallDefaults = {
   publisher: 'WindAI',
   launchAtStartup: true,
   createDesktopShortcut: true,
+  createStartMenuShortcut: true,
   antigravityDetected: false,
   antigravityConfigured: false,
   chromeEnabled: false,
@@ -85,8 +86,10 @@ function SetupShell() {
   const [createSubfolder, setCreateSubfolder] = useState(true);
   const [launchAtStartup, setLaunchAtStartup] = useState(true);
   const [createDesktopShortcut, setCreateDesktopShortcut] = useState(true);
+  const [createStartMenuShortcut, setCreateStartMenuShortcut] = useState(true);
   const [enableChrome, setEnableChrome] = useState(true);
   const [enableAntigravity, setEnableAntigravity] = useState(false);
+  const [enableClaude, setEnableClaude] = useState(false);
   const [removeAntigravity, setRemoveAntigravity] = useState(true);
   const [removeAppData, setRemoveAppData] = useState(false);
   const [chromeDetected, setChromeDetected] = useState(false);
@@ -135,7 +138,9 @@ function SetupShell() {
           setBaseDir(stripWindAiSubfolder(data.installDir));
           setLaunchAtStartup(data.launchAtStartup);
           setCreateDesktopShortcut(data.createDesktopShortcut);
+          setCreateStartMenuShortcut(data.createStartMenuShortcut);
           setEnableAntigravity(Boolean(data.antigravityDetected));
+          setEnableClaude(Boolean(data.claudeDetected));
         }
       })
       .catch(() => {
@@ -192,8 +197,10 @@ function SetupShell() {
         installDir: effectiveInstallDir,
         launchAtStartup,
         createDesktopShortcut,
+        createStartMenuShortcut,
         enableChrome,
         enableAntigravity,
+        enableClaude,
       });
       if (res.ok) {
         setResult(res);
@@ -361,11 +368,13 @@ function SetupShell() {
                   createSubfolder={createSubfolder}
                   launchAtStartup={launchAtStartup}
                   createDesktopShortcut={createDesktopShortcut}
+                  createStartMenuShortcut={createStartMenuShortcut}
                   introPhase={introPhase}
                   onChangeDir={() => void handleChangeDir()}
                   onToggleCreateSubfolder={setCreateSubfolder}
                   onToggleStartup={setLaunchAtStartup}
                   onToggleDesktopShortcut={setCreateDesktopShortcut}
+                  onToggleStartMenuShortcut={setCreateStartMenuShortcut}
                   onInstall={() => setStep('integrations')}
                 />
               </motion.div>
@@ -387,6 +396,9 @@ function SetupShell() {
                   antigravityDetected={defaults.antigravityDetected}
                   onToggleChrome={setEnableChrome}
                   onToggleAntigravity={setEnableAntigravity}
+                  enableClaude={enableClaude}
+                  claudeDetected={Boolean(defaults.claudeDetected)}
+                  onToggleClaude={setEnableClaude}
                   onBack={() => setStep('welcome')}
                   onInstall={() => void handleStartInstall()}
                 />
@@ -443,6 +455,7 @@ function SetupShell() {
                 <CompleteStep
                   result={result}
                   chromeStatus={chromeStatus}
+                  claudeWanted={enableClaude}
                   onOpenFolder={(p) => void window.installerAPI.openFolder(p)}
                   onClose={() => window.installerAPI.close()}
                   onLaunch={() =>

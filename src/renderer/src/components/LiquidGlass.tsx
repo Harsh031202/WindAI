@@ -9,11 +9,13 @@ import {
 } from '../../tauriBridge';
 
 interface LiquidGlassProps {
+  /** 0 for the island, 1 for the volume box below it. */
+  surface: 0 | 1;
   shellRef: RefObject<HTMLDivElement | null>;
-  width: MotionValue<number>;
-  height: MotionValue<number>;
+  /** Everything that changes while the surface moves or changes shape; must be a stable array. */
+  morph: MotionValue<number>[];
   radius: MotionValue<number>;
-  /** How far music pushes the outline past width and height, on every side. */
+  /** How far music pushes the outline past its own size, on every side. */
   outset: MotionValue<number>;
   /** 0..1, lights the glass from its rim inwards. */
   beat: MotionValue<number>;
@@ -37,9 +39,12 @@ const MORPH_TAIL_MS = 200;
 // Spare pixels around the pill for the blur, the spring overshoot and one frame of movement.
 const PAD = 16;
 
+/** Capturing goes on until the last surface is gone. */
+let surfaces = 0;
+
 /** Extreme-only glass behind the content. It never filters text or controls. */
 export function LiquidGlass(props: LiquidGlassProps) {
-  const { shellRef, width, height, radius, outset, beat, tint, active, busy } = props;
+  const { surface, shellRef, morph, radius, outset, beat, tint, active, busy } = props;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -151,6 +156,7 @@ export function LiquidGlass(props: LiquidGlassProps) {
         area = captureArea();
         const shot = area;
         const buffer = await capturePillBackdrop(
+          surface,
           origin.x + shot[0],
           origin.y + shot[1],
           shot[2],
@@ -198,13 +204,14 @@ export function LiquidGlass(props: LiquidGlassProps) {
       requestDraw();
       if (nextAt - lastMorph > MORPH_MS) wake();
     };
-    const offMorph = [width, height].map((value) => value.on('change', onMorph));
+    const offMorph = morph.map((value) => value.on('change', onMorph));
     const offBeat = outset.on('change', requestDraw);
 
     const offOrigin = trackWindowOrigin((next) => {
       origin = next;
       wake();
     });
+    surfaces += 1;
     void setExtremeGlassCapture(true).then((enabled) => {
       if (!live) return;
       ready = enabled;
@@ -248,9 +255,10 @@ export function LiquidGlass(props: LiquidGlassProps) {
       shell.removeEventListener('pointermove', move);
       shell.removeEventListener('pointerleave', leave);
       renderer.dispose();
-      void setExtremeGlassCapture(false);
+      surfaces -= 1;
+      if (surfaces === 0) void setExtremeGlassCapture(false);
     };
-  }, [shellRef, width, height, radius, outset, beat, contextEpoch]);
+  }, [surface, shellRef, morph, radius, outset, beat, contextEpoch]);
 
   return (
     <div aria-hidden="true" className="island-glass">

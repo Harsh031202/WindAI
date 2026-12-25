@@ -17,7 +17,7 @@ use windows::Win32::Foundation::{CloseHandle, MAX_PATH};
 #[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{
     DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER,
-    BI_RGB, DIB_RGB_COLORS,
+    BI_RGB, DIB_RGB_COLORS, HBITMAP,
 };
 #[cfg(windows)]
 use windows::Win32::System::Com::{
@@ -39,7 +39,7 @@ use windows::Win32::System::Threading::{
 };
 #[cfg(windows)]
 use windows::Win32::UI::Shell::{
-    IShellLinkW, SHGetFileInfoW, ShellLink, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON,
+    IShellLinkW, SHGetFileInfoW, SHLoadIndirectString, ShellLink, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON,
 };
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -491,28 +491,28 @@ impl IconResolver {
         embedded_brand_svg_data_url(&key)
     }
 
-    pub fn get_cached_exe_icon(&self, exe_path: &Path) -> Option<String> {
-        let key = format!("exe:{}", exe_path.to_string_lossy().to_ascii_lowercase());
+    fn cached(&self, key: &str) -> Option<String> {
         if let Ok(mem) = self.memory_cache.lock() {
-            if let Some(hit) = mem.get(&key) {
+            if let Some(hit) = mem.get(key) {
                 return Some(hit.clone());
             }
         }
-        if let Some(disk) = self.read_disk_cache(&key) {
-            if let Ok(mut mem) = self.memory_cache.lock() {
-                mem.insert(key, disk.clone());
-            }
-            return Some(disk);
+        let disk = self.read_disk_cache(key)?;
+        if let Ok(mut mem) = self.memory_cache.lock() {
+            mem.insert(key.to_string(), disk.clone());
         }
-        None
+        Some(disk)
     }
 
-    pub fn request_exe_icon(self: &Arc<Self>, exe_path: PathBuf) {
-        let key = format!("exe:{}", exe_path.to_string_lossy().to_ascii_lowercase());
-        if self.get_cached_exe_icon(&exe_path).is_some() {
-            return;
-        }
-        if self.missing_keys.lock().is_ok_and(|s| s.contains(&key)) {
+    /// Finds an icon in the background, once per key, and tells the listeners when it is there.
+    fn request(
+        self: &Arc<Self>,
+        key: String,
+        extract: impl FnOnce() -> Option<String> + Send + 'static,
+    ) {
+        if self.cached(&key).is_some()
+            || self.missing_keys.lock().is_ok_and(|s| s.contains(&key))
+        {
             return;
         }
         {
@@ -526,24 +526,60 @@ impl IconResolver {
 
         let resolver = Arc::clone(self);
         tauri::async_runtime::spawn_blocking(move || {
-            #[cfg(windows)]
-            let result = extract_exe_icon_data_url(&exe_path);
-            #[cfg(not(windows))]
-            let result: Option<String> = None;
-
-            if let Ok(mut inflight) = resolver.in_flight_apps.lock() {
-                inflight.remove(&key);
-            }
+            let result = extract();
+            let found = result.is_some();
             if let Some(data_url) = result {
                 resolver.write_disk_cache(&key, &data_url);
                 if let Ok(mut mem) = resolver.memory_cache.lock() {
-                    mem.insert(key, data_url);
+                    mem.insert(key.clone(), data_url);
                 }
-                resolver.notify_ready();
             } else if let Ok(mut missing) = resolver.missing_keys.lock() {
-                missing.insert(key);
+                missing.insert(key.clone());
+            }
+            if let Ok(mut inflight) = resolver.in_flight_apps.lock() {
+                inflight.remove(&key);
+            }
+            if found {
+                resolver.notify_ready();
             }
         });
+    }
+
+    pub fn get_cached_exe_icon(&self, exe_path: &Path) -> Option<String> {
+        self.cached(&exe_key(exe_path))
+    }
+
+    pub fn request_exe_icon(self: &Arc<Self>, exe_path: PathBuf) {
+        self.request(exe_key(&exe_path), move || {
+            #[cfg(windows)]
+            return extract_exe_icon_data_url(&exe_path);
+            #[cfg(not(windows))]
+            None
+        });
+    }
+
+    /// The icon of the app that sent a notification, by the id that Windows knows it by.
+    pub fn sender_icon(self: &Arc<Self>, app_id: &str, app_name: &str) -> Option<String> {
+        let key = sender_key(app_id);
+        let hit = self.cached(&key);
+        if hit.is_none() {
+            let (id, name) = (app_id.to_string(), normalize_app_key(app_name));
+            self.request(key, move || extract_sender_icon(&id, &name));
+        }
+        hit
+    }
+
+    /// Gives a new sender's icon a moment to load, because a pop-up keeps the icon it opens with.
+    pub fn await_sender_icon(self: &Arc<Self>, app_id: &str, app_name: &str) {
+        let key = sender_key(app_id);
+        for _ in 0..100 {
+            if self.sender_icon(app_id, app_name).is_some()
+                || !self.in_flight_apps.lock().is_ok_and(|s| s.contains(&key))
+            {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        }
     }
 
     pub fn get_cached_domain_icon(&self, raw_domain: &str) -> Option<String> {
@@ -696,18 +732,7 @@ impl IconResolver {
         if key.is_empty() {
             return None;
         }
-        if let Ok(mem) = self.memory_cache.lock() {
-            if let Some(hit) = mem.get(&key) {
-                return Some(hit.clone());
-            }
-        }
-        if let Some(disk) = self.read_disk_cache(&key) {
-            if let Ok(mut mem) = self.memory_cache.lock() {
-                mem.insert(key, disk.clone());
-            }
-            return Some(disk);
-        }
-        None
+        self.cached(&key)
     }
 
     pub fn request_app_icon(self: &Arc<Self>, app_hint: &str) {
@@ -715,37 +740,7 @@ impl IconResolver {
         if key.is_empty() {
             return;
         }
-        if self.get_cached_app_icon(&key).is_some() {
-            return;
-        }
-        if self.missing_keys.lock().is_ok_and(|s| s.contains(&key)) {
-            return;
-        }
-        {
-            let Ok(mut inflight) = self.in_flight_apps.lock() else {
-                return;
-            };
-            if !inflight.insert(key.clone()) {
-                return;
-            }
-        }
-
-        let resolver = Arc::clone(self);
-        tauri::async_runtime::spawn_blocking(move || {
-            let result = extract_app_icon_sync(&key);
-            if let Ok(mut inflight) = resolver.in_flight_apps.lock() {
-                inflight.remove(&key);
-            }
-            if let Some(data_url) = result {
-                resolver.write_disk_cache(&key, &data_url);
-                if let Ok(mut mem) = resolver.memory_cache.lock() {
-                    mem.insert(key, data_url);
-                }
-                resolver.notify_ready();
-            } else if let Ok(mut missing) = resolver.missing_keys.lock() {
-                missing.insert(key);
-            }
-        });
+        self.request(key.clone(), move || extract_app_icon_sync(&key));
     }
 
     pub fn get_cached_image_url(&self, raw_url: &str) -> Option<String> {
@@ -919,6 +914,14 @@ pub fn normalize_domain_host(raw: &str) -> Option<String> {
                 .all(|c| c.is_ascii_alphanumeric() || c == '-')
     });
     valid.then(|| host.to_string())
+}
+
+fn sender_key(app_id: &str) -> String {
+    format!("aumid:{}", app_id.to_ascii_lowercase())
+}
+
+fn exe_key(exe_path: &Path) -> String {
+    format!("exe:{}", exe_path.to_string_lossy().to_ascii_lowercase())
 }
 
 pub fn normalize_app_key(raw: &str) -> String {
@@ -1121,6 +1124,57 @@ fn extract_app_icon_sync(key: &str) -> Option<String> {
 #[cfg(not(windows))]
 fn extract_app_icon_sync(_key: &str) -> Option<String> {
     None
+}
+
+#[cfg(windows)]
+fn extract_sender_icon(app_id: &str, name_key: &str) -> Option<String> {
+    let entry = format!(r"Software\Classes\AppUserModelId\{app_id}");
+    // What the sender registered for its notifications, then its Start menu icon, then a guess by name.
+    [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
+        .iter()
+        .find_map(|root| reg_read_sz(*root, &entry, Some("IconUri")))
+        .and_then(|uri| read_image_file_as_data_url(&icon_uri_path(&uri)?))
+        .or_else(|| {
+            let icon = |path: &str| Some(crate::shelf::thumbnail(path, 64, true)?.0);
+            // An app without an icon gets the blank page, the same as this file without an ending.
+            let blank = env_path("SystemRoot").join(r"System32\drivers\etc\hosts");
+            icon(&format!(r"shell:AppsFolder\{app_id}"))
+                .filter(|found| icon(&blank.to_string_lossy()).as_ref() != Some(found))
+        })
+        .or_else(|| extract_app_icon_sync(name_key))
+        // "Local Send" is LocalSend in the Start menu.
+        .or_else(|| extract_app_icon_sync(&name_key.replace(' ', "")))
+        // Parts of Windows without an icon of their own.
+        .or_else(|| {
+            app_id
+                .to_ascii_lowercase()
+                .starts_with("windows.")
+                .then(|| extract_app_icon_sync("settings"))?
+        })
+}
+
+#[cfg(not(windows))]
+fn extract_sender_icon(_app_id: &str, name_key: &str) -> Option<String> {
+    extract_app_icon_sync(name_key)
+}
+
+/// The file behind an IconUri: a path, or a picture inside the resources of Windows or of an app.
+#[cfg(windows)]
+fn icon_uri_path(uri: &str) -> Option<PathBuf> {
+    let root = std::env::var("SystemRoot").ok()?;
+    let uri = uri.replace("%SystemRoot%", &root).replace("%systemroot%", &root);
+    let resource = if let Some(rest) = uri.strip_prefix("ms-resource://") {
+        let package = rest.split('/').next()?;
+        format!(r"@{{{root}\SystemResources\{package}\{package}.pri?{uri}}}")
+    } else if uri.starts_with("@{") {
+        uri
+    } else {
+        return Some(PathBuf::from(uri));
+    };
+    let mut buf = [0u16; 1024];
+    unsafe { SHLoadIndirectString(&HSTRING::from(resource), &mut buf, None) }.ok()?;
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    Some(PathBuf::from(String::from_utf16_lossy(&buf[..len])))
 }
 
 #[cfg(windows)]
@@ -1579,96 +1633,8 @@ fn hicon_to_png(hicon: HICON) -> Option<Vec<u8>> {
             return None;
         }
 
-        let res = (|| -> Option<Vec<u8>> {
-            let color_bmp = icon_info.hbmColor;
-            if color_bmp.is_invalid() {
-                return None;
-            }
-            let mut bm = BITMAP::default();
-            if GetObjectW(
-                color_bmp.into(),
-                std::mem::size_of::<BITMAP>() as i32,
-                Some(&mut bm as *mut _ as *mut c_void),
-            ) == 0
-            {
-                return None;
-            }
-            let width = bm.bmWidth;
-            let height = bm.bmHeight;
-            if width <= 0 || height <= 0 || width > 512 || height > 512 {
-                return None;
-            }
-
-            let mut bmi = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: width,
-                    biHeight: -height, // top-down DIB
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB.0,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-
-            let px_count = (width as usize) * (height as usize);
-            let mut bgra = vec![0u8; px_count * 4];
-            let hdc = GetDC(None);
-            let scanlines = GetDIBits(
-                hdc,
-                color_bmp,
-                0,
-                height as u32,
-                Some(bgra.as_mut_ptr() as *mut c_void),
-                &mut bmi,
-                DIB_RGB_COLORS,
-            );
-            if scanlines == 0 {
-                ReleaseDC(None, hdc);
-                return None;
-            }
-
-            // Detect icons without alpha channel (legacy 24-bit icons) and apply mask bitmap.
-            let any_alpha = bgra.chunks_exact(4).any(|p| p[3] != 0);
-            if !any_alpha && !icon_info.hbmMask.is_invalid() {
-                let mut mask_bgra = vec![0u8; px_count * 4];
-                let mask_lines = GetDIBits(
-                    hdc,
-                    icon_info.hbmMask,
-                    0,
-                    height as u32,
-                    Some(mask_bgra.as_mut_ptr() as *mut c_void),
-                    &mut bmi,
-                    DIB_RGB_COLORS,
-                );
-                if mask_lines != 0 {
-                    for (px, m) in bgra.chunks_exact_mut(4).zip(mask_bgra.chunks_exact(4)) {
-                        px[3] = if m[0] > 127 { 0 } else { 255 };
-                    }
-                } else {
-                    for px in bgra.chunks_exact_mut(4) {
-                        px[3] = 255;
-                    }
-                }
-            }
-            ReleaseDC(None, hdc);
-
-            // Convert BGRA -> RGBA in place
-            for px in bgra.chunks_exact_mut(4) {
-                px.swap(0, 2);
-            }
-
-            let mut out = Vec::new();
-            {
-                let mut encoder = png::Encoder::new(&mut out, width as u32, height as u32);
-                encoder.set_color(png::ColorType::Rgba);
-                encoder.set_depth(png::BitDepth::Eight);
-                let mut writer = encoder.write_header().ok()?;
-                writer.write_image_data(&bgra).ok()?;
-            }
-            Some(out)
-        })();
+        let res = bitmap_to_rgba(icon_info.hbmColor, Some(icon_info.hbmMask))
+            .and_then(|(rgba, width, height)| rgba_to_png(&rgba, width, height));
 
         if !icon_info.hbmColor.is_invalid() {
             let _ = DeleteObject(icon_info.hbmColor.into());
@@ -1678,6 +1644,102 @@ fn hicon_to_png(hicon: HICON) -> Option<Vec<u8>> {
         }
         res
     }
+}
+
+/// Pixels of a bitmap up to 512 px, with the size. The mask stands in for a missing alpha channel.
+#[cfg(windows)]
+pub fn bitmap_to_rgba(color_bmp: HBITMAP, mask: Option<HBITMAP>) -> Option<(Vec<u8>, u32, u32)> {
+    if color_bmp.is_invalid() {
+        return None;
+    }
+    unsafe {
+        let mut bm = BITMAP::default();
+        if GetObjectW(
+            color_bmp.into(),
+            std::mem::size_of::<BITMAP>() as i32,
+            Some(&mut bm as *mut _ as *mut c_void),
+        ) == 0
+        {
+            return None;
+        }
+        let width = bm.bmWidth;
+        let height = bm.bmHeight;
+        if width <= 0 || height <= 0 || width > 1024 || height > 1024 {
+            return None;
+        }
+
+        let mut bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height, // top-down DIB
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        let px_count = (width as usize) * (height as usize);
+        let mut bgra = vec![0u8; px_count * 4];
+        let hdc = GetDC(None);
+        let scanlines = GetDIBits(
+            hdc,
+            color_bmp,
+            0,
+            height as u32,
+            Some(bgra.as_mut_ptr() as *mut c_void),
+            &mut bmi,
+            DIB_RGB_COLORS,
+        );
+        if scanlines == 0 {
+            ReleaseDC(None, hdc);
+            return None;
+        }
+
+        // Detect icons without alpha channel (legacy 24-bit icons) and apply mask bitmap.
+        let any_alpha = bgra.chunks_exact(4).any(|p| p[3] != 0);
+        if !any_alpha && mask.is_some_and(|m| !m.is_invalid()) {
+            let mut mask_bgra = vec![0u8; px_count * 4];
+            let mask_lines = GetDIBits(
+                hdc,
+                mask.unwrap_or_default(),
+                0,
+                height as u32,
+                Some(mask_bgra.as_mut_ptr() as *mut c_void),
+                &mut bmi,
+                DIB_RGB_COLORS,
+            );
+            if mask_lines != 0 {
+                for (px, m) in bgra.chunks_exact_mut(4).zip(mask_bgra.chunks_exact(4)) {
+                    px[3] = if m[0] > 127 { 0 } else { 255 };
+                }
+            } else {
+                for px in bgra.chunks_exact_mut(4) {
+                    px[3] = 255;
+                }
+            }
+        }
+        ReleaseDC(None, hdc);
+
+        // Convert BGRA -> RGBA in place
+        for px in bgra.chunks_exact_mut(4) {
+            px.swap(0, 2);
+        }
+        Some((bgra, width as u32, height as u32))
+    }
+}
+
+pub fn rgba_to_png(rgba: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().ok()?;
+    writer.write_image_data(rgba).ok()?;
+    drop(writer);
+    Some(out)
 }
 
 pub fn is_dynamic_badge_favicon_host(raw_domain: &str) -> bool {
@@ -1849,6 +1911,33 @@ fn embedded_brand_svg_data_url(brand: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "asks Windows for a real icon and stores it in APPDATA"]
+    fn first_pop_up_has_its_icon() {
+        let (icons, id) = (IconResolver::new(), "Windows.Defender.SecurityCenter");
+        assert!(icons.sender_icon(id, "Windows Security").is_none(), "already stored");
+        icons.await_sender_icon(id, "Windows Security");
+        assert!(icons.sender_icon(id, "Windows Security").is_some());
+    }
+
+    /// Writes the icon of every notification sender on this PC to WINDAI_ICONS, named by its id.
+    #[test]
+    #[ignore = "reads the notification senders of this PC"]
+    fn sender_icons_of_this_pc() {
+        let out = PathBuf::from(std::env::var("WINDAI_ICONS").unwrap());
+        for id in fs::read_to_string(out.join("ids.txt")).unwrap().lines() {
+            let started = std::time::Instant::now();
+            let name = crate::notif_watcher::format_app_name(id);
+            let icon = extract_sender_icon(id, &normalize_app_key(&name));
+            let ms = started.elapsed().as_millis();
+            println!("{} {ms} ms {id} | {name}", if icon.is_some() { "ok  " } else { "NONE" });
+            if let Some(bytes) = icon.and_then(|u| BASE64.decode(u.split_once(',')?.1).ok()) {
+                let name = id.replace(['\\', '/', ':', '!', '{', '}'], "_");
+                fs::write(out.join(format!("{name}.png")), bytes).unwrap();
+            }
+        }
+    }
 
     #[test]
     fn telegram_logo_and_peer_paths() {

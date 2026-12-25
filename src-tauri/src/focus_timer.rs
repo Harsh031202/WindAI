@@ -1,0 +1,50 @@
+//! What the focus timer needs beyond the page: quiet while it runs, and an end that also comes on
+//! time while the island is hidden, when the page's own clock slows down.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use tauri::{AppHandle, Emitter, Manager};
+
+use crate::paths::now_ms;
+use crate::quick_controls::off_main;
+use crate::{tray, AppState};
+
+/// Raised by every call, so an older countdown knows it is no longer wanted.
+static RUN: AtomicU32 = AtomicU32::new(0);
+
+/// Running: quiet with an end (epoch milliseconds). Paused: quiet without one. Stopped: neither.
+#[tauri::command]
+pub async fn run_focus_timer(app: AppHandle, quiet: bool, ends_at: Option<f64>) -> Result<(), String> {
+    let run = RUN.fetch_add(1, Ordering::SeqCst) + 1;
+    set_quiet(&app, quiet).await?;
+    if let Some(ends_at) = ends_at {
+        tauri::async_runtime::spawn(async move {
+            while RUN.load(Ordering::SeqCst) == run {
+                let left = ends_at - now_ms() as f64;
+                if left <= 0.0 {
+                    let _ = set_quiet(&app, false).await;
+                    tray::ensure_visible_and_wake(&app);
+                    let _ = app.emit("focus:over", ());
+                    return;
+                }
+                // Short steps, because the PC may sleep in between.
+                tokio::time::sleep(Duration::from_millis(left.min(1000.0) as u64 + 1)).await;
+            }
+        });
+    }
+    Ok(())
+}
+
+async fn set_quiet(app: &AppHandle, quiet: bool) -> Result<(), String> {
+    let app = app.clone();
+    off_main(move || {
+        let state = app.state::<AppState>();
+        if state.notif_suppressor.is_quiet() != quiet {
+            state.notif_suppressor.set_quiet(quiet);
+            let hide = quiet || state.notif_suppressor.is_enabled();
+            state.chrome_bridge.broadcast_windai_status(hide);
+        }
+    })
+    .await
+}

@@ -5,7 +5,6 @@ import type {
   BuildSession,
   ChromeDownloadsState,
   DownloadCommand,
-  GlimpseEvent,
   IslandAPI,
   MediaCommand,
   MediaSessionItem,
@@ -78,8 +77,6 @@ const islandAPI: IslandAPI = {
   onWake: (cb: () => void) => subscribe('island:wake', cb),
   onPowerChange: (cb: (state: PowerState) => void) =>
     subscribe<[PowerState]>('system:power-change', cb),
-  onGlimpsePreview: (cb: (event: GlimpseEvent) => void) =>
-    subscribe<[GlimpseEvent]>('glimpse:preview', cb),
 };
 
 contextBridge.exposeInMainWorld('islandAPI', islandAPI);

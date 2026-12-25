@@ -16,7 +16,8 @@ use windows::Win32::Media::Audio::{
     eMultimedia, eRender, ActivateAudioInterfaceAsync, AudioSessionStateActive,
     IActivateAudioInterfaceAsyncOperation, IActivateAudioInterfaceCompletionHandler,
     IActivateAudioInterfaceCompletionHandler_Impl, IAudioCaptureClient, IAudioClient,
-    IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, MMDeviceEnumerator,
+    IAudioSessionControl2, IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator,
+    MMDeviceEnumerator,
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
     AUDCLNT_STREAMFLAGS_EVENTCALLBACK, AUDCLNT_STREAMFLAGS_LOOPBACK, AUDIOCLIENT_ACTIVATION_PARAMS,
     AUDIOCLIENT_ACTIVATION_PARAMS_0, AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
@@ -80,12 +81,16 @@ pub fn set_music_pulse(app: AppHandle, players: Vec<String>) {
         });
 }
 
+pub(crate) unsafe fn default_speakers() -> Result<IMMDevice> {
+    let devices: IMMDeviceEnumerator =
+        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_INPROC_SERVER)?;
+    devices.GetDefaultAudioEndpoint(eRender, eMultimedia)
+}
+
 /// The process of one of `players` that is playing sound right now, the loudest one first.
 unsafe fn audible_process(players: &[String]) -> Option<u32> {
-    let devices: IMMDeviceEnumerator =
-        CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_INPROC_SERVER).ok()?;
-    let device = devices.GetDefaultAudioEndpoint(eRender, eMultimedia).ok()?;
-    let manager: IAudioSessionManager2 = device.Activate(CLSCTX_INPROC_SERVER, None).ok()?;
+    let manager: IAudioSessionManager2 =
+        default_speakers().ok()?.Activate(CLSCTX_INPROC_SERVER, None).ok()?;
     let sessions = manager.GetSessionEnumerator().ok()?;
     let mut best: Option<(f32, u32)> = None;
     for i in 0..sessions.GetCount().ok()? {
