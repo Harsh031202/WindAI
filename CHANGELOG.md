@@ -2,7 +2,7 @@
 
 ## WindAI 1.2 (25 December 2026)
 
-The biggest update so far: a control center, a clipboard, file search, lyrics, Claude Code support and tidier settings.
+The second update : a control center, a clipboard, file search, lyrics, Claude Code support and tidier settings.
 
 ### New
 
