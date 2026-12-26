@@ -174,6 +174,7 @@ export function ControlPanel({
   /** The weather over the whole panel. */
   const [wide, setWide] = useState(false);
   if (wide && bigTile !== 'weather') setWide(false);
+  const long = settings.islandShape === 'length';
   const openWide = (next: boolean) => {
     setWide(next);
     if (next) onMixerOpen(false);
@@ -459,6 +460,10 @@ export function ControlPanel({
 
   const brightness = state?.brightness ?? null;
   const volume = state?.volume ?? null;
+  /** With all three beside it the Wi-Fi tile has the width that the open weather leaves free. */
+  const wifiStays = Boolean(
+    long && state?.wifi && state.bluetooth && (brightness !== null || volume !== null),
+  );
   const sun = (
     <Sun
       size={26}
@@ -486,9 +491,9 @@ export function ControlPanel({
     <div ref={panelRef} className="relative h-full">
       <div className="control-part control-under flex h-full gap-2" data-gone={filled || undefined} inert={filled}>
         <div
-          className="control-side flex w-[200px] shrink-0 flex-col gap-2"
-          data-gone={wide || undefined}
-          inert={wide}
+          className="control-side flex w-[200px] shrink-0 flex-col gap-2 long:w-[420px] long:flex-row"
+          data-gone={wide ? (wifiStays ? 'most' : true) : undefined}
+          inert={wide && !wifiStays}
         >
           {(state?.wifi || state?.bluetooth) && (
             <div className="flex min-h-0 flex-1 gap-2">
@@ -508,6 +513,7 @@ export function ControlPanel({
               {state.bluetooth && (
                 <Tile
                   name="Bluetooth"
+                  gone={wide}
                   state={state.bluetooth}
                   status={state.bluetooth.name ?? 'On'}
                   OnIcon={Bluetooth}
@@ -520,53 +526,61 @@ export function ControlPanel({
               )}
             </div>
           )}
-          {brightness !== null && (
+          {(brightness !== null || volume !== null) && (
             <div
-              ref={sunRef}
-              onPointerDown={() => {
-                held.current = true;
-                stepAside();
-              }}
-              className="h-[50px] shrink-0"
+              data-gone={wide || undefined}
+              inert={wide}
+              className="contents long:flex long:min-w-0 long:flex-1 long:flex-col long:gap-2 long:transition-opacity long:data-gone:opacity-0"
             >
-              <FillSlider
-                label="Brightness"
-                value={brightness}
-                onChange={(value) => {
-                  patch({ brightness: value });
-                  sendBrightness(value);
-                  stepAside();
-                }}
-                className="h-full rounded-[20px]"
-              >
-                {sun}
-              </FillSlider>
-            </div>
-          )}
-          {volume !== null && (
-            <div className="relative h-[50px] shrink-0">
-              <FillSlider
-                label="Sound"
-                value={volume}
-                onChange={(value) => {
-                  patch({ volume: value });
-                  sendVolume(value);
-                }}
-                className="h-full rounded-[20px]"
-              >
-                <SpeakerIcon volume={volume} className="absolute left-3.5 top-1/2 -mt-[13px]" />
-                <Faders size={20} weight="fill" className="absolute right-[15px] top-1/2 -mt-2.5" />
-              </FillSlider>
-              <button
-                type="button"
-                aria-label="Sound output and app volumes"
-                title="Sound output and app volumes"
-                aria-expanded={mixerOpen}
-                onClick={() => onMixerOpen(!mixerOpen)}
-                className={`absolute right-[5px] top-[5px] h-10 w-10 cursor-pointer rounded-full border-0 hover:bg-[#80808657] ${
-                  mixerOpen ? 'bg-[#80808657]' : 'bg-transparent'
-                }`}
-              />
+              {brightness !== null && (
+                <div
+                  ref={sunRef}
+                  onPointerDown={() => {
+                    held.current = true;
+                    stepAside();
+                  }}
+                  className="h-[50px] shrink-0 long:min-h-0 long:flex-1"
+                >
+                  <FillSlider
+                    label="Brightness"
+                    value={brightness}
+                    onChange={(value) => {
+                      patch({ brightness: value });
+                      sendBrightness(value);
+                      stepAside();
+                    }}
+                    className="h-full rounded-[20px]"
+                  >
+                    {sun}
+                  </FillSlider>
+                </div>
+              )}
+              {volume !== null && (
+                <div className="relative h-[50px] shrink-0 long:min-h-0 long:flex-1">
+                  <FillSlider
+                    label="Sound"
+                    value={volume}
+                    onChange={(value) => {
+                      patch({ volume: value });
+                      sendVolume(value);
+                    }}
+                    className="h-full rounded-[20px]"
+                  >
+                    <SpeakerIcon volume={volume} className="absolute left-3.5 top-1/2 -mt-[13px]" />
+                    <Faders size={20} weight="fill" className="absolute right-[15px] top-1/2 -mt-2.5" />
+                  </FillSlider>
+                  <button
+                    type="button"
+                    aria-label="Sound output and app volumes"
+                    title="Sound output and app volumes"
+                    aria-expanded={mixerOpen}
+                    onClick={() => onMixerOpen(!mixerOpen)}
+                    className={`absolute right-[5px] top-[5px] h-10 w-10 long:top-1/2 long:-mt-5 cursor-pointer rounded-full border-0 hover:bg-[#80808657] ${
+                      mixerOpen ? 'bg-[#80808657]' : 'bg-transparent'
+                    }`}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -669,6 +683,7 @@ export function ControlPanel({
         {card && (
           <ControlCard
             key={card.id}
+            long={long}
             name={card.name}
             icon={card.icon}
             step={card.step}
@@ -716,6 +731,7 @@ function Tile({
   OffIcon,
   tileRef,
   listOpen,
+  gone,
   onToggle,
   onList,
 }: {
@@ -726,6 +742,7 @@ function Tile({
   OffIcon: Icon;
   tileRef: RefObject<HTMLDivElement | null>;
   listOpen: boolean;
+  gone?: boolean;
   onToggle: () => void;
   onList: () => void;
 }) {
@@ -750,7 +767,12 @@ function Tile({
   };
 
   return (
-    <div ref={tileRef} className="control-tile relative min-w-0 flex-1 rounded-[20px] bg-[#1A1A1E]">
+    <div
+      ref={tileRef}
+      data-gone={gone || undefined}
+      inert={gone}
+      className="control-tile relative min-w-0 flex-1 rounded-[20px] bg-[#1A1A1E] long:transition-opacity long:data-gone:opacity-0"
+    >
       <button
         type="button"
         role="switch"

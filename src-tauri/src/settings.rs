@@ -62,6 +62,8 @@ pub struct AppSettings {
     pub save_on_battery: bool,
     pub idle_hide: String, // seconds: "3" | "10" | "30" | "never"
     pub stay_for_music: bool,
+    pub island_size: u32, // percent, 80 to 130
+    pub island_shape: String, // "height" | "length"
     pub big_tile: String,         // "weather" | "timer" | "stats"
     pub temperature_unit: String, // "celsius" | "fahrenheit"
     pub weather_city: Option<City>,
@@ -126,6 +128,8 @@ impl Default for AppSettings {
             save_on_battery: false,
             idle_hide: "3".to_string(),
             stay_for_music: false,
+            island_size: 100,
+            island_shape: "height".to_string(),
             big_tile: "weather".to_string(),
             temperature_unit: "celsius".to_string(),
             weather_city: None,
@@ -199,6 +203,7 @@ fn normalize_settings(s: &mut AppSettings) {
     ) {
         s.glimpse_duration_preset = "default".to_string();
     }
+    s.island_size = s.island_size.clamp(80, 130);
     let g = &mut s.custom_graphics;
     for (value, allowed) in [
         (&mut g.motion, ["liquid", "springy", "calm"].as_slice()),
@@ -209,6 +214,7 @@ fn normalize_settings(s: &mut AppSettings) {
         (&mut g.thump_strength, &["normal", "soft", "strong"]),
         (&mut s.music_effect, &["thump", "waves", "both"]),
         (&mut s.idle_hide, &["3", "10", "30", "never"]),
+        (&mut s.island_shape, &["height", "length"]),
         (&mut s.big_tile, &["weather", "timer", "stats"]),
         (&mut s.temperature_unit, &["celsius", "fahrenheit"]),
     ] {
@@ -498,6 +504,20 @@ mod tests {
             let mut s: AppSettings = serde_json::from_str(raw).unwrap();
             normalize_settings(&mut s);
             assert_eq!(s.music_effect, want, "{raw}");
+        }
+    }
+
+    #[test]
+    fn island_size_and_shape_default_to_the_old_look_and_stay_in_range() {
+        for (raw, size, shape) in [
+            ("{}", 100, "height"),
+            (r#"{"islandSize":110,"islandShape":"length"}"#, 110, "length"),
+            (r#"{"islandSize":20,"islandShape":"round"}"#, 80, "height"),
+            (r#"{"islandSize":500}"#, 130, "height"),
+        ] {
+            let mut s: AppSettings = serde_json::from_str(raw).unwrap();
+            normalize_settings(&mut s);
+            assert_eq!((s.island_size, s.island_shape.as_str()), (size, shape), "{raw}");
         }
     }
 

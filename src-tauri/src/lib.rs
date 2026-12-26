@@ -536,6 +536,12 @@ fn update_app_settings(
             .set_enabled(updated.detect_desktop_players_fallback);
     }
 
+    if prev.island_size != updated.island_size {
+        if let Some(window) = app.get_webview_window("main") {
+            window_physics::set_island_size(&window, &state.hitbox, updated.island_size);
+        }
+    }
+
     let _ = app.emit("settings:updated", &updated);
     updated
 }
@@ -1792,6 +1798,7 @@ pub fn run() {
 
             if let Some(window) = app.get_webview_window("main") {
                 window_physics::apply_borderless_window_styles(&window, &hitbox);
+                window_physics::set_island_size(&window, &hitbox, settings_store.get().island_size);
 
                 let win_clone = window.clone();
                 let hb_clone = Arc::clone(&hitbox);
@@ -1821,8 +1828,7 @@ pub fn run() {
                                 let _ = win_clone.emit("island:collapse", ());
                             }
                         }
-                        WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
-                            window_physics::update_scale_factor(&hb_clone, *scale_factor);
+                        WindowEvent::ScaleFactorChanged { .. } => {
                             window_physics::position_top_center(&win_clone, &hb_clone);
                         }
                         WindowEvent::CloseRequested { api, .. } => {

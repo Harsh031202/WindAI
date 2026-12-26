@@ -1,5 +1,13 @@
 # Changelog
 
+## Not released yet
+
+### New
+
+**Size and shape of the island**
+- A slider in Settings, Island makes everything smaller or larger, from 80 % to 130 %: the small pill, the pop-ups and the open island.
+- Choose between two shapes. **Height** is the island as it was. **Length** is lower and wider, with every tab, search and pop-up laid out for it.
+
 ## WindAI 1.2 (25 December 2026)
 
 The second update : a control center, a clipboard, file search, lyrics, Claude Code support and tidier settings.

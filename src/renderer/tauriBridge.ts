@@ -324,8 +324,8 @@ export function getBattery(): Promise<[level: number | null, charging: boolean]>
 }
 
 /** Extreme's charging ripple, over the whole screen. */
-export function playScreenRipple(): void {
-  void invoke('play_screen_ripple').catch(() => undefined);
+export function playScreenRipple(islandSize: number): void {
+  void invoke('play_screen_ripple', { islandSize }).catch(() => undefined);
 }
 
 export function searchCities(name: string): Promise<City[]> {

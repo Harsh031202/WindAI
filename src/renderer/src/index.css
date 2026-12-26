@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter";
 
+/* `long:` counts only while the island has its low, wide shape. */
+@custom-variant long (&:where([data-long] *));
+
 :root {
   color-scheme: dark;
   --island-bg: #000000;
@@ -662,6 +665,31 @@ body,
   background-color: rgba(255, 255, 255, 0.22);
 }
 
+/* ---------- Settings: the size of the island ---------- */
+
+/* `--v` is how far along the thumb is, 0 to 1. The notch marks the normal size. */
+.size-slider {
+  height: 24px;
+  margin: 0;
+  border-radius: 6px;
+  appearance: none;
+  cursor: pointer;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.4) 0 0) calc(9px + 0.4 * (100% - 18px)) 18px / 2px 5px,
+    linear-gradient(var(--ios-blue) 0 0) 0 50% / calc(9px + var(--v) * (100% - 18px)) 4px,
+    linear-gradient(rgba(255, 255, 255, 0.16) 0 0) 0 50% / 100% 4px;
+  background-repeat: no-repeat;
+
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+}
+
 /* ---------- Control center ---------- */
 
 /* Parts that make room for each other: one is gone before the next one shows. */
@@ -733,6 +761,21 @@ body,
   margin-left: -208px;
   opacity: 0;
   pointer-events: none;
+}
+
+[data-long] .control-side {
+  transition-property: margin, opacity;
+
+  &[data-gone] {
+    margin-left: -428px;
+  }
+
+  /* The weather covers everything but the first tile. */
+  &[data-gone='most'] {
+    margin: 0 -321px 0 0;
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 /* A drop of colour, large enough to cover its tile from where it was clicked. */
@@ -1167,6 +1210,34 @@ body,
   }
   to {
     opacity: 0.95;
+  }
+}
+
+[data-long] {
+  .lyrics {
+    position: relative;
+    inset: 0;
+    grid-column: 2;
+  }
+
+  .lyrics-slot {
+    place-items: center start;
+    text-align: left;
+  }
+
+  .lyrics-line {
+    font-size: 19px;
+    line-height: 24px;
+    text-wrap: pretty;
+
+    &:is([data-size='m'], [data-size='s']) {
+      font-size: 15.5px;
+      line-height: 19px;
+    }
+
+    &[data-size='xs'] {
+      -webkit-line-clamp: 3;
+    }
   }
 }
 

@@ -18,6 +18,10 @@ export type CardStep =
 
 /** The whole open island, seen from the panel inside it. */
 const ISLAND: Rect = { left: -12, top: -56, width: 432, height: 284 };
+/** From the top: the icon over a form, the icon over a line of text, the name, the form, the code. */
+const PLACES = { icon: 46, iconLow: 70, name: 100, form: 147, code: 134 };
+const LONG_ISLAND: Rect = { ...ISLAND, width: 664, height: 212 };
+const LONG_PLACES: typeof PLACES = { icon: 14, iconLow: 34, name: 60, form: 104, code: 95 };
 const MOVE = { duration: 0.66, ease: [0.32, 0.72, 0, 1] as const };
 /** Drawn at the size they have when grown, so they are sharp where they stay. */
 const ICON = 42;
@@ -27,6 +31,8 @@ const NAME_ROOM = 352;
 const SHORTEST_PASSWORD = 8;
 
 interface ControlCardProps {
+  /** In the low, wide island. */
+  long: boolean;
   name: string;
   /** Fills a square box of any size. */
   icon: ReactNode;
@@ -44,6 +50,7 @@ interface ControlCardProps {
 
 /** A network or device that grows out of its row until its name fills the island. */
 export function ControlCard({
+  long,
   name,
   icon,
   step,
@@ -56,6 +63,7 @@ export function ControlCard({
   onInputFocusChange,
 }: ControlCardProps) {
   const still = useReducedMotion();
+  const [island, at] = long ? [LONG_ISLAND, LONG_PLACES] : [ISLAND, PLACES];
   const nameRef = useRef<HTMLSpanElement | null>(null);
   const [nameWidth, setNameWidth] = useState(0);
   const [grown, setGrown] = useState(false);
@@ -97,9 +105,9 @@ export function ControlCard({
             name: { x: 12, y: tile.height - 25, scale: 11.5 / NAME },
           }
         : {
-            frame: { ...ISLAND, borderRadius: 32 },
-            icon: { x: (ISLAND.width - ICON) / 2, y: lower ? 70 : 46, scale: 1 },
-            name: { x: (ISLAND.width - nameWidth * fit) / 2, y: 100 + lower, scale: fit },
+            frame: { ...island, borderRadius: 32 },
+            icon: { x: (island.width - ICON) / 2, y: lower ? at.iconLow : at.icon, scale: 1 },
+            name: { x: (island.width - nameWidth * fit) / 2, y: at.name + lower, scale: fit },
           };
   const move = still ? { duration: 0 } : MOVE;
 
@@ -168,7 +176,7 @@ export function ControlCard({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.3, delay: grown || still ? 0 : 0.47 }}
-          style={{ top: step.kind === 'code' ? 134 : 147 + lower, width: ISLAND.width }}
+          style={{ top: step.kind === 'code' ? at.code : at.form + lower, width: island.width }}
           className="absolute left-0 flex flex-col items-center gap-3"
         >
           {step.kind === 'password' && (

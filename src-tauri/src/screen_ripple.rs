@@ -10,9 +10,9 @@ use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE};
 /// Longer than the ripple plus loading its page. The window lets every click through meanwhile.
 const LIFE: Duration = Duration::from_secs(4);
 
-/// Async because building a window inside a plain command locks up on Windows.
+/// `island_size` is in percent. Async because building a window inside a plain command locks up on Windows.
 #[tauri::command]
-pub async fn play_screen_ripple(app: AppHandle, window: WebviewWindow) {
+pub async fn play_screen_ripple(app: AppHandle, window: WebviewWindow, island_size: u32) {
     if !window.is_visible().unwrap_or(false) {
         return;
     }
@@ -23,7 +23,8 @@ pub async fn play_screen_ripple(app: AppHandle, window: WebviewWindow) {
     let height = size.height as i32 - 1;
 
     // Fails while the last one is still open, which is fine: that ripple is playing.
-    let Ok(ripple) = WebviewWindowBuilder::new(&app, "ripple", WebviewUrl::App("ripple.html".into()))
+    let page = WebviewUrl::App(format!("ripple.html?size={island_size}").into());
+    let Ok(ripple) = WebviewWindowBuilder::new(&app, "ripple", page)
         .title("WindAI ripple")
         .position(f64::from(at.x) / scale, f64::from(at.y) / scale)
         .inner_size(f64::from(size.width) / scale, f64::from(height) / scale)

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -60,6 +60,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   saveOnBattery: false,
   idleHide: '3',
   stayForMusic: false,
+  islandSize: 100,
+  islandShape: 'height',
   bigTile: 'weather',
   temperatureUnit: 'celsius',
   weatherCity: null,
@@ -810,6 +812,53 @@ export function SettingsApp() {
 
                   {section === 'island' && (
                     <>
+                      <Group title="Size and shape">
+                        <SettingRow
+                          title="Shape"
+                          subtitle="Length is lower and wider"
+                          right={(['height', 'length'] as const).map((shape) => (
+                            <button
+                              key={shape}
+                              type="button"
+                              aria-pressed={settings.islandShape === shape}
+                              onClick={() => patch('islandShape', shape)}
+                              className="group flex h-[76px] w-[118px] cursor-pointer flex-col items-center justify-center gap-[9px] rounded-[14px] border-0 bg-[#16161B] text-[12px] font-semibold capitalize text-white/50 transition-colors hover:text-white/80 aria-pressed:bg-[#282830] aria-pressed:text-white/95 aria-pressed:shadow-[inset_0_0_0_1.5px_#0A84FF]"
+                            >
+                              <span aria-hidden="true" className="flex h-[30px] items-center">
+                                <span
+                                  className={`rounded-[6px] bg-white/45 group-aria-pressed:bg-[#F6F6F7] ${
+                                    shape === 'height' ? 'h-7 w-[38px]' : 'h-[21px] w-[66px]'
+                                  }`}
+                                />
+                              </span>
+                              {shape}
+                            </button>
+                          ))}
+                        />
+                        <SettingRow
+                          title="Size"
+                          subtitle="The whole island, small pill included"
+                          right={
+                            <>
+                              <input
+                                type="range"
+                                min={80}
+                                max={130}
+                                step={5}
+                                value={settings.islandSize}
+                                aria-label="Size of the island in percent"
+                                onChange={(e) => patch('islandSize', Number(e.target.value))}
+                                style={{ '--v': (settings.islandSize - 80) / 50 } as CSSProperties}
+                                className="size-slider w-[200px]"
+                              />
+                              <span className="tabular-nums-tight w-9 text-right text-[12.5px] font-semibold text-white/95">
+                                {settings.islandSize}%
+                              </span>
+                            </>
+                          }
+                        />
+                      </Group>
+
                       <Group title="Opening and closing">
                         <SettingRow
                           title="Keyboard shortcut"

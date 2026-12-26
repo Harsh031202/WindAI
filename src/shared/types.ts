@@ -517,6 +517,10 @@ export interface AppSettings {
   /** Seconds before the collapsed pill hides. */
   idleHide: '3' | '10' | '30' | 'never';
   stayForMusic: boolean;
+  /** In percent, 80 to 130. Scales the whole island. */
+  islandSize: number;
+  /** "length" lays everything that opens out lower and wider. */
+  islandShape: 'height' | 'length';
   /** What fills the right half of the control center. */
   bigTile: BigTile;
   temperatureUnit: 'celsius' | 'fahrenheit';

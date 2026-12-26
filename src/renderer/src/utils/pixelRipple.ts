@@ -68,15 +68,15 @@ function settle(p: number): number {
 
 /**
  * The Pixel phones' unlock ripple, coming out from under the charging pill at the top centre of
- * this window. `reach` is in CSS pixels. Its canvas sits behind the page and goes when it is over.
+ * this window. `reach` is in pixels of the island, `size` times those of the page. Its canvas sits behind the page and goes when it is over.
  */
-export function playPixelRipple(reach: number, seconds: number): void {
+export function playPixelRipple(reach: number, seconds: number, size = 1): void {
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl2', { antialias: false, depth: false });
   if (!gl) return;
-  const dpr = window.devicePixelRatio;
-  canvas.width = Math.round(window.innerWidth * dpr);
-  canvas.height = Math.round(window.innerHeight * dpr);
+  canvas.width = Math.round(window.innerWidth * window.devicePixelRatio);
+  canvas.height = Math.round(window.innerHeight * window.devicePixelRatio);
+  const dpr = window.devicePixelRatio * size;
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none';
 

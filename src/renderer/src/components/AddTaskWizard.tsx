@@ -27,12 +27,14 @@ function getCurrentPeriod(): 'AM' | 'PM' {
 }
 
 interface AddTaskWizardProps {
+  /** Everything on one screen, for the low, wide island. */
+  long: boolean;
   inputRef: RefObject<HTMLInputElement | null>;
   onCancel: () => void;
   onSave: (title: string, remindAt: number | null) => Promise<void>;
 }
 
-export function AddTaskWizard({ inputRef, onCancel, onSave }: AddTaskWizardProps) {
+export function AddTaskWizard({ long, inputRef, onCancel, onSave }: AddTaskWizardProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
   const titleInputId = useId();
 
@@ -132,12 +134,12 @@ export function AddTaskWizard({ inputRef, onCancel, onSave }: AddTaskWizardProps
     });
   };
 
-  const handleSave = async () => {
+  const handleSave = async (withTime = true) => {
     if (saving || !hasText) return;
     setSaving(true);
     try {
       const remindAt =
-        hasTime && timeValue.hours !== null && timeValue.minutes !== null && timeValue.seconds !== null
+        withTime && hasTime && timeValue.hours !== null && timeValue.minutes !== null && timeValue.seconds !== null
           ? computeSecondPrecisionTimestamp(
               timeValue.hours,
               timeValue.minutes,
@@ -161,14 +163,14 @@ export function AddTaskWizard({ inputRef, onCancel, onSave }: AddTaskWizardProps
     }
 
     if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-      if (step === 1) {
+      if (step === 1 && !long) {
         e.preventDefault();
         goToStep2();
       } else {
-        // Ignore Enter if user is focused directly on Cancel or Back buttons
+        // Ignore Enter if user is focused directly on a button with its own answer
         const tag = (e.target as HTMLElement | null)?.tagName;
         const label = (e.target as HTMLElement | null)?.textContent?.trim();
-        if (tag === 'BUTTON' && (label === 'Cancel' || label === 'Back' || label === 'Reset')) {
+        if (tag === 'BUTTON' && (label === 'Cancel' || label === 'Back' || label === 'Reset' || label === 'No time')) {
           return;
         }
         e.preventDefault();
@@ -180,6 +182,123 @@ export function AddTaskWizard({ inputRef, onCancel, onSave }: AddTaskWizardProps
   const handleSelectSync = (e: SyntheticEvent<HTMLInputElement>) => {
     syncCaretPosition(e.currentTarget);
   };
+
+  const question = (
+    <div>
+      <label
+        htmlFor={titleInputId}
+        className="block text-[15px] font-semibold leading-tight tracking-[-0.02em] text-white/92"
+      >
+        What should I remind you about?
+      </label>
+
+      <div
+        onClick={() => inputRef.current?.focus()}
+        className="relative mt-6 min-h-[68px] cursor-text long:mt-3.5"
+      >
+        {/* Synchronized invisible mirror span for exact caret positioning */}
+        <span
+          ref={mirrorRef}
+          aria-hidden="true"
+          className="pointer-events-none invisible absolute top-0 left-0 text-[18px] font-medium leading-[26px] tracking-[-0.015em] whitespace-pre"
+        >
+          {title.slice(0, caretIndex)}
+        </span>
+
+        <input
+          ref={inputRef}
+          id={titleInputId}
+          type="text"
+          value={title}
+          maxLength={240}
+          autoComplete="off"
+          placeholder="e.g. Call Alex, Finish report..."
+          onChange={(e) => {
+            setTitle(e.target.value);
+            syncCaretPosition(e.currentTarget);
+            flashCaretSolid();
+          }}
+          onSelect={handleSelectSync}
+          onKeyUp={(e) => {
+            syncCaretPosition(e.currentTarget);
+            if (
+              e.key === 'ArrowLeft' ||
+              e.key === 'ArrowRight' ||
+              e.key === 'Home' ||
+              e.key === 'End'
+            ) {
+              flashCaretSolid();
+            }
+          }}
+          onClick={handleSelectSync}
+          onScroll={handleSelectSync}
+          onFocus={(e) => {
+            setInputFocused(true);
+            syncCaretPosition(e.currentTarget);
+          }}
+          onBlur={() => setInputFocused(false)}
+          className="w-full border-0 bg-transparent p-0 text-[18px] font-medium leading-[26px] tracking-[-0.015em] text-white/95 caret-transparent placeholder:text-white/24 focus:outline-none focus-visible:outline-none"
+        />
+
+        {/* Custom smoothly breathing caret */}
+        {inputFocused && (
+          <span
+            aria-hidden="true"
+            data-custom-caret="true"
+            className={`pointer-events-none absolute top-[2px] h-[22px] w-[2px] rounded-full bg-[#0A84FF] ${
+              caretSolid ? '' : 'caret-breath'
+            }`}
+            style={{
+              left: `${caretX}px`,
+              opacity: caretSolid ? 1 : undefined,
+            }}
+          />
+        )}
+      </div>
+    </div>
+  );
+
+  if (long) {
+    const button =
+      'h-8 cursor-pointer rounded-full border-0 text-[12.5px] transition-colors disabled:cursor-default disabled:opacity-40';
+    return (
+      <div
+        onKeyDown={handleContainerKeyDown}
+        className="flex h-full gap-4 overflow-hidden rounded-[20px] bg-[#0E0E11] pr-3.5 pl-[18px]"
+      >
+        <div className="w-[230px] shrink-0 pt-4">{question}</div>
+        <div aria-hidden="true" className="my-4 w-px shrink-0 bg-white/[0.08]" />
+        <div className="flex min-w-0 flex-1 items-center">
+          <ScrollWheelClock value={timeValue} onChange={setTimeValue} />
+        </div>
+        <div className="flex w-[74px] shrink-0 flex-col justify-center gap-2">
+          <button
+            type="button"
+            disabled={!hasText || saving}
+            onClick={() => void handleSave()}
+            className={`${button} bg-[#0A84FF] font-semibold text-white enabled:hover:bg-[#2492FF]`}
+          >
+            Add
+          </button>
+          <button
+            type="button"
+            disabled={!hasText || saving}
+            onClick={() => void handleSave(false)}
+            className={`${button} bg-[#1A1A1E] font-medium text-white/95 enabled:hover:bg-white/[0.14]`}
+          >
+            No time
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className={`${button} bg-transparent font-medium text-white/60 hover:bg-white/[0.06] hover:text-white/95`}
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -251,78 +370,7 @@ export function AddTaskWizard({ inputRef, onCancel, onSave }: AddTaskWizardProps
               }}
               className="flex h-full flex-col justify-between px-4 pt-4 pb-2"
             >
-              <div>
-                <label
-                  htmlFor={titleInputId}
-                  className="block text-[15px] font-semibold leading-tight tracking-[-0.02em] text-white/92"
-                >
-                  What should I remind you about?
-                </label>
-
-                <div
-                  onClick={() => inputRef.current?.focus()}
-                  className="relative mt-6 min-h-[68px] cursor-text"
-                >
-                  {/* Synchronized invisible mirror span for exact caret positioning */}
-                  <span
-                    ref={mirrorRef}
-                    aria-hidden="true"
-                    className="pointer-events-none invisible absolute top-0 left-0 text-[18px] font-medium leading-[26px] tracking-[-0.015em] whitespace-pre"
-                  >
-                    {title.slice(0, caretIndex)}
-                  </span>
-
-                  <input
-                    ref={inputRef}
-                    id={titleInputId}
-                    type="text"
-                    value={title}
-                    maxLength={240}
-                    autoComplete="off"
-                    placeholder="e.g. Call Alex, Finish report..."
-                    onChange={(e) => {
-                      setTitle(e.target.value);
-                      syncCaretPosition(e.currentTarget);
-                      flashCaretSolid();
-                    }}
-                    onSelect={handleSelectSync}
-                    onKeyUp={(e) => {
-                      syncCaretPosition(e.currentTarget);
-                      if (
-                        e.key === 'ArrowLeft' ||
-                        e.key === 'ArrowRight' ||
-                        e.key === 'Home' ||
-                        e.key === 'End'
-                      ) {
-                        flashCaretSolid();
-                      }
-                    }}
-                    onClick={handleSelectSync}
-                    onScroll={handleSelectSync}
-                    onFocus={(e) => {
-                      setInputFocused(true);
-                      syncCaretPosition(e.currentTarget);
-                    }}
-                    onBlur={() => setInputFocused(false)}
-                    className="w-full border-0 bg-transparent p-0 text-[18px] font-medium leading-[26px] tracking-[-0.015em] text-white/95 caret-transparent placeholder:text-white/24 focus:outline-none focus-visible:outline-none"
-                  />
-
-                  {/* Custom smoothly breathing caret */}
-                  {inputFocused && (
-                    <span
-                      aria-hidden="true"
-                      data-custom-caret="true"
-                      className={`pointer-events-none absolute top-[2px] h-[22px] w-[2px] rounded-full bg-[#0A84FF] ${
-                        caretSolid ? '' : 'caret-breath'
-                      }`}
-                      style={{
-                        left: `${caretX}px`,
-                        opacity: caretSolid ? 1 : undefined,
-                      }}
-                    />
-                  )}
-                </div>
-              </div>
+              {question}
 
               {/* Bottom Action Row — Step 1 */}
               <div className="flex shrink-0 items-center justify-between pt-2">

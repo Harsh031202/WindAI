@@ -41,6 +41,9 @@ pub struct IslandRect {
 #[derive(Debug, Clone)]
 pub struct HitboxState {
     pub bounds: IslandRect,
+    /// The size picked in the settings; 1.0 is the normal one.
+    pub zoom: f64,
+    /// Screen pixels per pixel of the page: the monitor's scale times `zoom`.
     pub scale_factor: f64,
     pub sleeping: bool,
     pub is_inside: bool,
@@ -63,6 +66,7 @@ impl Default for HitboxState {
                 width: 148.0,
                 height: 36.0,
             },
+            zoom: 1.0,
             scale_factor: 1.0,
             sleeping: false,
             is_inside: false,
@@ -168,6 +172,16 @@ pub fn restore_window_styles(_hitbox: &SharedHitbox) {}
 #[cfg(not(windows))]
 pub fn apply_borderless_window_styles(_window: &WebviewWindow, _hitbox: &SharedHitbox) {}
 
+/// The page keeps its own pixels; the web view draws them larger or smaller, and the window follows.
+pub fn set_island_size(window: &WebviewWindow, hitbox: &SharedHitbox, percent: u32) {
+    let zoom = f64::from(percent) / 100.0;
+    if let Ok(mut state) = hitbox.lock() {
+        state.zoom = zoom;
+    }
+    let _ = window.set_zoom(zoom);
+    position_top_center(window, hitbox);
+}
+
 pub fn position_top_center(window: &WebviewWindow, hitbox: &SharedHitbox) {
     let monitor = window
         .primary_monitor()
@@ -179,7 +193,8 @@ pub fn position_top_center(window: &WebviewWindow, hitbox: &SharedHitbox) {
         return;
     };
 
-    let scale = monitor.scale_factor().max(0.5);
+    let zoom = hitbox.lock().map(|s| s.zoom).unwrap_or(1.0);
+    let scale = monitor.scale_factor().max(0.5) * zoom;
     let phys_w = (LOGICAL_WINDOW_WIDTH * scale).round() as u32;
     let phys_h = (LOGICAL_WINDOW_HEIGHT * scale).round() as u32;
     let mon_pos = monitor.position();
@@ -365,14 +380,6 @@ pub fn set_idle_sleep_impl(hitbox: &SharedHitbox, sleeping: bool) {
     let _ = emit_leave;
     if sleeping && raw_to_ignore != 0 {
         set_click_through_raw(raw_to_ignore, true);
-    }
-}
-
-pub fn update_scale_factor(hitbox: &SharedHitbox, scale: f64) {
-    if scale.is_finite() && scale > 0.25 {
-        if let Ok(mut state) = hitbox.lock() {
-            state.scale_factor = scale;
-        }
     }
 }
 

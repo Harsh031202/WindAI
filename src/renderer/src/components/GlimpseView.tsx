@@ -237,12 +237,12 @@ function GlimpseBadge({
               alt=""
               aria-hidden="true"
               draggable={false}
-              className="h-[32px] w-[32px] shrink-0 rounded-[8px] object-contain select-none"
+              className="h-[32px] w-[32px] long:h-7 long:w-7 shrink-0 rounded-[8px] object-contain select-none"
             />
           );
         }
         return (
-          <span className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[8px] bg-[#0A84FF]/[0.18]">
+          <span className="flex h-[32px] w-[32px] long:h-7 long:w-7 shrink-0 items-center justify-center rounded-[8px] bg-[#0A84FF]/[0.18]">
             <EnvelopeSimple size={16} weight="fill" color="#0A84FF" aria-hidden="true" />
           </span>
         );
@@ -266,19 +266,19 @@ function GlimpseBadge({
       if (isRealSender && (event.avatarDataUrl || isMessaging)) {
         const monogramInitial = (event.title.trim().charAt(0) || (event.appName ?? '').charAt(0) || '?').toUpperCase();
         return (
-          <div className="relative h-[38px] w-[38px] shrink-0">
+          <div className="relative h-[38px] w-[38px] long:h-7 long:w-7 shrink-0">
             {event.avatarDataUrl ? (
               <img
                 src={event.avatarDataUrl}
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                className="h-[38px] w-[38px] rounded-full object-cover select-none"
+                className="h-[38px] w-[38px] long:h-7 long:w-7 rounded-full object-cover select-none"
               />
             ) : (
               <div
                 aria-hidden="true"
-                className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#1E1E22] text-[15px] font-semibold text-white/85 select-none"
+                className="flex h-[38px] w-[38px] long:h-7 long:w-7 items-center justify-center rounded-full bg-[#1E1E22] text-[15px] font-semibold text-white/85 select-none"
               >
                 {monogramInitial}
               </div>
@@ -307,7 +307,7 @@ function GlimpseBadge({
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="h-[32px] w-[32px] shrink-0 rounded-[8px] object-contain select-none"
+            className="h-[32px] w-[32px] long:h-7 long:w-7 shrink-0 rounded-[8px] object-contain select-none"
           />
         );
       }
@@ -578,7 +578,7 @@ export function GlimpseView({
         }
       }}
       aria-label={`${event.title}${event.subtitle ? ` — ${event.subtitle}` : ''}`}
-      className={`flex ${isNotification ? 'min-h-[54px] py-2.5 pl-3 pr-4' : isCharging ? 'h-[42px] px-3.5' : 'h-[48px] px-3.5'} ${widthClass} cursor-pointer flex-col justify-center ${radiusClass} text-left transition-colors ${
+      className={`flex ${isNotification ? 'min-h-[54px] py-2.5 pl-3 pr-4 long:min-h-11 long:py-2 long:pl-2 long:pr-3.5' : isCharging ? 'h-[42px] px-3.5' : 'h-[48px] px-3.5'} ${widthClass} cursor-pointer flex-col justify-center ${radiusClass} text-left transition-colors ${
         replyOpen ? '' : 'hover:bg-white/[0.04]'
       } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0A84FF]`}
     >
@@ -589,7 +589,7 @@ export function GlimpseView({
           animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
           exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
           transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-          className={`flex w-full min-w-0 ${isCharging ? 'justify-center gap-[7px]' : 'gap-3'} ${canShowReply ? 'items-start' : 'items-center'}`}
+          className={`flex w-full min-w-0 ${isNotification ? 'long:gap-2.5' : ''} ${isCharging ? 'justify-center gap-[7px]' : 'gap-3'} ${canShowReply ? 'items-start' : 'items-center'}`}
         >
           {isCharging ? (
             <Lightning size={14} weight="fill" color="#30D158" aria-hidden="true" className="shrink-0" />
@@ -603,20 +603,20 @@ export function GlimpseView({
             />
           )}
 
-          <div className={`min-w-0 leading-tight ${isCharging ? '' : 'flex-1'}`}>
+          <div className={`min-w-0 leading-tight ${isCharging ? '' : 'flex-1'} ${isNotification ? 'long:flex long:items-center long:gap-2.5' : ''}`}>
             {isNotification && isGmailNotif ? (
-              <div className="flex items-center justify-between gap-2.5">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="m-0 truncate text-[13.5px] font-bold leading-tight tracking-[-0.01em] text-white">
+              <div className="flex items-center justify-between gap-2.5 long:min-w-0 long:flex-1">
+                <div className="min-w-0 flex-1 long:flex long:items-baseline long:gap-2">
+                  <div className="flex items-baseline justify-between gap-2 long:contents">
+                    <p className="m-0 truncate long:max-w-[40%] long:shrink-0 text-[13.5px] font-bold leading-tight tracking-[-0.01em] text-white">
                       {gmailSender}
                     </p>
-                    <span className="shrink-0 text-[11px] font-medium leading-none text-white/40">
+                    <span className="shrink-0 text-[11px] font-medium leading-none text-white/40 long:order-last long:ml-auto">
                       Now
                     </span>
                   </div>
                   {gmailSubject && (
-                    <p className="m-0 mt-[2px] truncate text-[12.5px] font-medium leading-tight text-white/82">
+                    <p className="m-0 mt-[2px] truncate long:max-w-[50%] long:shrink-0 text-[12.5px] font-medium leading-tight text-white/82">
                       {gmailSubject}
                     </p>
                   )}
@@ -629,7 +629,7 @@ export function GlimpseView({
                 {event.senderIconDataUrl ? (
                   <span
                     aria-hidden="true"
-                    className="flex h-[36px] w-[36px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.08]"
+                    className="flex h-[36px] w-[36px] long:h-7 long:w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.08]"
                   >
                     <img
                       src={event.senderIconDataUrl}
@@ -641,7 +641,7 @@ export function GlimpseView({
                 ) : (
                   <div
                     aria-hidden="true"
-                    className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-full bg-white/[0.10] text-[13px] font-semibold text-white/90 select-none"
+                    className="flex h-[36px] w-[36px] long:h-7 long:w-7 shrink-0 items-center justify-center rounded-full bg-white/[0.10] text-[13px] font-semibold text-white/90 select-none"
                   >
                     {gmailMonogram}
                   </div>
@@ -649,19 +649,19 @@ export function GlimpseView({
               </div>
             ) : isNotification ? (
               <>
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="m-0 truncate text-[13px] font-semibold leading-tight tracking-[-0.015em] text-white/95">
+                <div className="flex items-start justify-between gap-2.5 long:h-7 long:min-w-0 long:flex-1 long:items-center">
+                  <div className="min-w-0 flex-1 long:flex long:items-baseline long:gap-2">
+                    <p className="m-0 truncate long:max-w-[50%] long:shrink-0 text-[13px] font-semibold leading-tight tracking-[-0.015em] text-white/95">
                       {event.title}
                     </p>
                     {(event.subtitle || (!isMessagingNotif && event.appName)) && (
-                      <p className="m-0 mt-0.5 line-clamp-2 text-[12px] font-normal leading-snug text-white/60">
+                      <p className="m-0 mt-0.5 line-clamp-2 long:line-clamp-1 text-[12px] font-normal leading-snug text-white/60">
                         {event.subtitle || event.appName}
                       </p>
                     )}
                   </div>
                   <div
-                    className={`flex shrink-0 items-center gap-2 ${canShowReply ? 'pt-0.5' : 'self-center'}`}
+                    className={`flex shrink-0 items-center gap-2 ${canShowReply ? 'pt-0.5 long:pt-0' : 'self-center'}`}
                   >
                     {showRightThumb && thumbDataUrl && (
                       <img
@@ -688,7 +688,7 @@ export function GlimpseView({
                       e.stopPropagation();
                       setReplyExpanded(true);
                     }}
-                    className="mt-2 inline-flex cursor-pointer items-center rounded-full border border-white/30 bg-white/[0.03] px-3.5 py-1 text-[12px] font-medium leading-none text-white/92 transition-colors hover:border-white/55 hover:bg-white/[0.09]"
+                    className="mt-2 inline-flex long:-mr-1.5 long:mt-0 long:h-7 long:shrink-0 cursor-pointer items-center rounded-full border border-white/30 bg-white/[0.03] px-3.5 py-1 text-[12px] font-medium leading-none text-white/92 transition-colors hover:border-white/55 hover:bg-white/[0.09]"
                   >
                     Reply
                   </motion.button>

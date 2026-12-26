@@ -14,7 +14,9 @@ import { onShelfMove } from '../../tauriBridge';
 import { ShelfTray } from './ShelfTray';
 
 /** As long on every side as the pill under the pointer is wide. */
-export const DROP_SQUARE = 256;
+export const DROP_SQUARE = { w: 256, h: 256 };
+/** For the low, wide shape. */
+export const DROP_LONG = { w: 420, h: 104 };
 
 const FOLLOW = { stiffness: 260, damping: 26, mass: 0.6 };
 const NOUNS = { text: 'text', link: 'link', files: 'file', none: '' };
@@ -31,14 +33,16 @@ function words(square: 'open' | 'kept' | 'failed', over: ShelfHover | null): [st
 }
 
 interface DropSquareProps {
-  /** Left and top of the square in the window. */
+  /** Its place in the window. */
   x: number;
   y: number;
+  w: number;
+  h: number;
   onOpen: () => void;
 }
 
 /** What the island turns into while something is being dragged. */
-export function DropSquare({ x, y, onOpen }: DropSquareProps) {
+export function DropSquare({ x, y, w, h, onOpen }: DropSquareProps) {
   const still = useReducedMotion();
   const live = useShelfStore((s) => s.square);
   const heldOver = useShelfStore((s) => s.over);
@@ -52,8 +56,8 @@ export function DropSquare({ x, y, onOpen }: DropSquareProps) {
   const ready = square === 'open' && over !== null && over.kind !== 'none';
 
   // The mouse belongs to the other program during a drag, so its place comes from Windows.
-  const pointerX = useMotionValue(DROP_SQUARE / 2);
-  const pointerY = useMotionValue(DROP_SQUARE / 2);
+  const pointerX = useMotionValue(w / 2);
+  const pointerY = useMotionValue(h / 2);
   useEffect(
     () =>
       onShelfMove(([px, py]) => {
@@ -64,24 +68,23 @@ export function DropSquare({ x, y, onOpen }: DropSquareProps) {
   );
   useEffect(() => {
     if (over && square === 'open') return;
-    pointerX.set(DROP_SQUARE / 2);
-    pointerY.set(DROP_SQUARE / 2);
-  }, [over, pointerX, pointerY, square]);
+    pointerX.set(w / 2);
+    pointerY.set(h / 2);
+  }, [h, over, pointerX, pointerY, square, w]);
 
   const glowX = useSpring(pointerX, FOLLOW);
   const glowY = useSpring(pointerY, FOLLOW);
-  const half = DROP_SQUARE / 2;
-  const rotateY = useTransform(glowX, [0, half, DROP_SQUARE], still ? [0, 0, 0] : [-16, 0, 16]);
-  const rotateX = useTransform(glowY, [0, half, DROP_SQUARE], still ? [0, 0, 0] : [12, 0, -12]);
-  const trayX = useTransform(glowX, [0, half, DROP_SQUARE], still ? [0, 0, 0] : [-6, 0, 6]);
+  const rotateY = useTransform(glowX, [0, w / 2, w], still ? [0, 0, 0] : [-16, 0, 16]);
+  const rotateX = useTransform(glowY, [0, h / 2, h], still ? [0, 0, 0] : [12, 0, -12]);
+  const trayX = useTransform(glowX, [0, w / 2, w], still ? [0, 0, 0] : [-6, 0, 6]);
   const glow = useMotionTemplate`radial-gradient(130px circle at ${glowX}px ${glowY}px, rgba(255,255,255,0.17), transparent)`;
 
   return (
     <button
       type="button"
       onClick={onOpen}
-      style={{ width: DROP_SQUARE, height: DROP_SQUARE }}
-      className="relative flex shrink-0 cursor-pointer flex-col items-center justify-center border-0 bg-transparent p-0 text-center"
+      style={{ width: w, height: h }}
+      className="relative flex shrink-0 cursor-pointer flex-col items-center justify-center border-0 bg-transparent p-0 text-center long:flex-row long:text-left"
     >
       <motion.span
         aria-hidden="true"
@@ -99,13 +102,13 @@ export function DropSquare({ x, y, onOpen }: DropSquareProps) {
         className="drop-frame absolute inset-0"
         data-ready={ready || undefined}
         data-kept={square === 'kept' || undefined}
-        width={DROP_SQUARE}
-        height={DROP_SQUARE}
+        width={w}
+        height={h}
       >
-        <rect x="13" y="13" width="230" height="230" rx="25" pathLength="96" />
+        <rect x="13" y="13" width={w - 26} height={h - 26} rx={h > 200 ? 25 : 19} pathLength="96" />
       </motion.svg>
 
-      <span className="relative -mt-2 block">
+      <span className="relative -mt-2 block long:-mx-3 long:mt-0 long:scale-[0.56]">
         <ShelfTray
           over={over}
           state={square}
@@ -113,7 +116,7 @@ export function DropSquare({ x, y, onOpen }: DropSquareProps) {
         />
       </span>
 
-      <span role="status" className="relative mt-5 block h-[38px] w-[206px]">
+      <span role="status" className="relative mt-5 block h-[38px] w-[206px] long:mt-0">
         <AnimatePresence initial={false}>
           <motion.span
             key={title}

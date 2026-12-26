@@ -86,8 +86,8 @@ import { setFrameRate } from '@renderer/frameRate';
 import { agentAccent } from './AgentLogo';
 import { AlertView } from './AlertView';
 import { readControls } from './ControlPanel';
-import { ExpandedView, PANEL_HEIGHT, type FitHeights, type IslandTab } from './ExpandedView';
-import { DROP_SQUARE, DropSquare } from './DropSquare';
+import { ExpandedView, LONG_SIZE, PANEL_HEIGHT, type FitHeights, type IslandTab } from './ExpandedView';
+import { DROP_LONG, DROP_SQUARE, DropSquare } from './DropSquare';
 import { GlimpseView } from './GlimpseView';
 import { GreetingView } from './GreetingView';
 import { HoverView } from './HoverView';
@@ -280,6 +280,8 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   saveOnBattery: false,
   idleHide: '3',
   stayForMusic: false,
+  islandSize: 100,
+  islandShape: 'height',
   bigTile: 'weather',
   temperatureUnit: 'celsius',
   weatherCity: null,
@@ -1169,7 +1171,7 @@ export function DynamicIsland() {
       if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         const { motion: feel } = resolveGraphics(appSettingsRef.current, false);
         if (feel === 'springy') playPixelRipple(150, 0.85);
-        else if (feel === 'liquid') playScreenRipple();
+        else if (feel === 'liquid') playScreenRipple(appSettingsRef.current.islandSize);
       }
       if (charging) return;
       await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -1343,11 +1345,12 @@ export function DynamicIsland() {
         : next,
     );
   }, []);
-  const expandedHeight =
-    (activeTab === 'todos' || activeTab === 'inbox' || activeTab === 'clipboard'
-      ? fitHeights[activeTab]
-      : undefined) ??
-    PANEL_HEIGHT;
+  const long = appSettings.islandShape === 'length';
+  const expandedHeight = long
+    ? LONG_SIZE.h
+    : ((activeTab === 'todos' || activeTab === 'inbox' || activeTab === 'clipboard'
+        ? fitHeights[activeTab]
+        : undefined) ?? PANEL_HEIGHT);
 
   // The volume box hangs below the control center, clear of the outline that music pushes out.
   // Steps of 4 are whole pixels at 125 % too; between two pixels, glass makes the text soft.
@@ -1366,16 +1369,23 @@ export function DynamicIsland() {
       return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h, r: SHELL_RADIUS.welcome };
     }
     if (viewMode === 'drop') {
-      const w = DROP_SQUARE;
-      return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h: w, r: SHELL_RADIUS.drop };
+      const { w, h } = long ? DROP_LONG : DROP_SQUARE;
+      return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h, r: long ? 32 : SHELL_RADIUS.drop };
     }
     if (viewMode === 'expanded') {
-      const w = 432;
+      const w = long ? LONG_SIZE.w : 432;
       return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h: expandedHeight, r: SHELL_RADIUS.expanded };
     }
     if (viewMode === 'search') {
-      const { w, h } = SEARCH_SIZE;
+      const { w, h } = long ? LONG_SIZE : SEARCH_SIZE;
       return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h, r: SHELL_RADIUS.search };
+    }
+    const isNotif = activeGlimpse?.kind === 'notification';
+    if (long && (viewMode === 'alert' || (viewMode === 'glimpse' && isNotif))) {
+      const replying = viewMode === 'glimpse' && isReplyingInGlimpse;
+      const w = 560;
+      const h = replying ? 86 : 44;
+      return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h, r: replying ? 26 : h / 2 };
     }
     if (viewMode === 'alert') {
       const isTransferAlert =
@@ -1386,7 +1396,6 @@ export function DynamicIsland() {
       return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h, r: SHELL_RADIUS.alert };
     }
     if (viewMode === 'glimpse') {
-      const isNotif = activeGlimpse?.kind === 'notification';
       if (!isNotif) {
         const [w, h] =
           activeGlimpse?.kind === 'power_ac' ? [CHARGE_PILL.w, CHARGE_PILL.h] : [320, 48];
@@ -1454,6 +1463,7 @@ export function DynamicIsland() {
     greetingText,
     idleMedia,
     isReplyingInGlimpse,
+    long,
     nativeProgress,
     viewMode,
     welcome,
@@ -2179,6 +2189,7 @@ export function DynamicIsland() {
       data-glass={glass || undefined}
       data-cover-card={graphics.mediaArt === 'card' || undefined}
       data-waves={graphics.waves || undefined}
+      data-long={long || undefined}
       onMouseDown={handleBackdropMouseDown}
       onMouseMove={handleCanvasMouseMove}
       className="flex h-full w-full items-start justify-center pt-[12px]"
@@ -2409,8 +2420,7 @@ export function DynamicIsland() {
           {viewMode === 'drop' && (
             <motion.div key="drop" data-swap="view" {...contentSwap}>
               <DropSquare
-                x={visualTarget.x}
-                y={visualTarget.y}
+                {...visualTarget}
                 onOpen={() => {
                   useShelfStore.getState().close();
                   openExpanded('clipboard');
@@ -2491,7 +2501,7 @@ export function DynamicIsland() {
         <AnimatePresence>
           {mixerOpen && (
             <VolumeMixer
-              x={visualTarget.x}
+              x={(CANVAS_WIDTH - 432) / 2}
               y={TOP_PAD + mixerTop}
               top={mixerTop}
               glass={
@@ -2522,8 +2532,8 @@ export function DynamicIsland() {
             opacity: warmupPhase === 'expanded' ? 0.004 : 0,
             transition: 'opacity 16ms linear',
             zIndex: -1,
-            width: 432,
-            height: 356,
+            width: long ? LONG_SIZE.w : 432,
+            height: long ? LONG_SIZE.h : 356,
             borderRadius: 32,
             overflow: 'hidden',
             pointerEvents: 'none',

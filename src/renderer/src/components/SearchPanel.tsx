@@ -7,6 +7,7 @@ import type { FoundFile } from '@shared/types';
 import { copyFoundFile, openFoundFile, searchFiles, showFoundFile } from '../../tauriBridge';
 import { FilePreview } from './FilePreview';
 
+/** Also in the classes of the panel below. */
 export const SEARCH_SIZE = { w: 664, h: 384 };
 
 /** While Rust still goes through the drives, the same search can find more a moment later. */
@@ -169,10 +170,9 @@ export function SearchPanel({ now, onClose, onDone, onInputFocusChange }: Search
       role="dialog"
       aria-label="Search files"
       onKeyDown={handleKeyDown}
-      style={{ width: SEARCH_SIZE.w, height: SEARCH_SIZE.h }}
-      className="flex flex-col gap-2.5 p-3"
+      className="flex h-[384px] w-[664px] flex-col gap-2.5 p-3 long:h-[212px]"
     >
-      <div className="flex h-[42px] shrink-0 items-center gap-2.5 rounded-full bg-[#1A1A1E] pl-3.5 pr-1.5">
+      <div className="flex h-[42px] shrink-0 items-center gap-2.5 rounded-full long:h-[38px] bg-[#1A1A1E] pl-3.5 pr-1.5">
         <MagnifyingGlass size={18} weight="bold" className="shrink-0" aria-hidden="true" />
         <input
           ref={field}
@@ -203,8 +203,8 @@ export function SearchPanel({ now, onClose, onDone, onInputFocusChange }: Search
       </div>
 
       <div className="flex min-h-0 flex-1 gap-2.5">
-        <div className="flex w-[276px] shrink-0 flex-col">
-          <p className="m-0 shrink-0 px-2.5 pb-1.5 pt-0.5 text-[11.5px] text-white/55" role="status">
+        <div className="flex w-[276px] shrink-0 flex-col long:w-[262px]">
+          <p className="m-0 shrink-0 px-2.5 pb-1.5 pt-0.5 text-[11.5px] text-white/55 long:sr-only" role="status">
             {results?.listing
               ? 'Still going through your files…'
               : file
@@ -233,60 +233,62 @@ export function SearchPanel({ now, onClose, onDone, onInputFocusChange }: Search
           </ul>
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col gap-2.5 rounded-[20px] bg-[#0E0E11] p-2.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5 rounded-[20px] bg-[#0E0E11] p-2.5 long:flex-row long:gap-3.5">
           {file ? (
             <>
-              <div data-preview className="min-h-0 flex-1 overflow-hidden rounded-[13px] bg-[#1A1A1E]">
+              <div data-preview className="min-h-0 flex-1 overflow-hidden rounded-[13px] bg-[#1A1A1E] long:w-[156px] long:flex-none">
                 <FilePreview file={file} />
               </div>
-              <div className="px-1">
-                <p className="m-0 truncate text-[14px] font-semibold leading-[18px] tracking-[-0.015em]">
-                  {file.name}
-                </p>
-                <p
-                  role="status"
-                  className={`m-0 mt-0.5 truncate text-[12px] leading-[16px] first-letter:uppercase ${
-                    note ? (note.good ? 'font-medium text-[#30D158]' : 'font-medium text-[#FF9F0A]') : 'text-white/60'
-                  }`}
-                >
-                  {note?.text ??
-                    [
-                      file.dir ? null : formatBytes(file.size),
-                      `changed ${whenChanged(file.changedAt, now)}`,
-                      `in ${file.folder.replace(/\\$/, '').replaceAll('\\', ' › ') || 'your folder'}`,
-                    ]
-                      .filter(Boolean)
-                      .join(', ')}
-                </p>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => open(file)}
-                  className="h-[34px] flex-1 cursor-pointer rounded-full border-0 bg-[#0071E3] text-[13px] font-semibold text-white transition-colors hover:bg-[#0A84FF]"
-                >
-                  Open
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void run(showFoundFile, file, 'Could not show it')}
-                  className="h-[34px] flex-[1.4] cursor-pointer rounded-full border-0 bg-white/[0.1] text-[13px] font-medium text-white/95 transition-colors hover:bg-white/[0.16]"
-                >
-                  Show in folder
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void copy(file)}
-                  aria-label="Copy the file"
-                  title="Copy the file"
-                  className={`${round} h-[34px] w-[34px] bg-white/[0.1] hover:bg-white/[0.16]`}
-                >
-                  {note?.good ? (
-                    <Check size={16} weight="bold" className="text-[#30D158]" aria-hidden="true" />
-                  ) : (
-                    <Copy size={16} weight="bold" aria-hidden="true" />
-                  )}
-                </button>
+              <div className="contents long:flex long:min-w-0 long:flex-1 long:flex-col long:justify-between">
+                <div className="px-1 long:px-0">
+                  <p className="m-0 truncate text-[14px] font-semibold leading-[18px] tracking-[-0.015em]">
+                    {file.name}
+                  </p>
+                  <p
+                    role="status"
+                    className={`m-0 mt-0.5 truncate text-[12px] leading-[16px] first-letter:uppercase long:line-clamp-2 long:whitespace-normal ${
+                      note ? (note.good ? 'font-medium text-[#30D158]' : 'font-medium text-[#FF9F0A]') : 'text-white/60'
+                    }`}
+                  >
+                    {note?.text ??
+                      [
+                        file.dir ? null : formatBytes(file.size),
+                        `changed ${whenChanged(file.changedAt, now)}`,
+                        `in ${file.folder.replace(/\\$/, '').replaceAll('\\', ' › ') || 'your folder'}`,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5 long:flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => open(file)}
+                    className="h-[34px] flex-1 long:h-[30px] long:basis-full cursor-pointer rounded-full border-0 bg-[#0071E3] text-[13px] font-semibold text-white transition-colors hover:bg-[#0A84FF]"
+                  >
+                    Open
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void run(showFoundFile, file, 'Could not show it')}
+                    className="h-[34px] flex-[1.4] long:h-7 cursor-pointer rounded-full border-0 bg-white/[0.1] text-[13px] font-medium text-white/95 transition-colors hover:bg-white/[0.16]"
+                  >
+                    Show in folder
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copy(file)}
+                    aria-label="Copy the file"
+                    title="Copy the file"
+                    className={`${round} h-[34px] w-[34px] long:h-7 long:w-7 bg-white/[0.1] hover:bg-white/[0.16]`}
+                  >
+                    {note?.good ? (
+                      <Check size={16} weight="bold" className="text-[#30D158]" aria-hidden="true" />
+                    ) : (
+                      <Copy size={16} weight="bold" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
             </>
           ) : (

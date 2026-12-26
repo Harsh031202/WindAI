@@ -44,7 +44,7 @@ export function AlertView({
       <div
         role="status"
         aria-live="polite"
-        className="flex h-[80px] w-[384px] items-center gap-2.5 px-3 py-2.5"
+        className="flex h-[80px] w-[384px] items-center gap-2.5 px-3 py-2.5 long:h-11 long:w-[560px] long:gap-2.5 long:px-2 long:py-0"
       >
         <button
           type="button"
@@ -60,13 +60,13 @@ export function AlertView({
               className="h-[28px] w-[28px] shrink-0 object-contain select-none"
             />
           ) : (
-            <span className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full bg-[#30D158]/15">
+            <span className="flex h-[40px] w-[40px] long:h-7 long:w-7 shrink-0 items-center justify-center rounded-full bg-[#30D158]/15">
               <CheckCircle size={20} weight="fill" className="text-[#30D158]" aria-hidden="true" />
             </span>
           )}
 
-          <span className="flex min-w-0 flex-1 flex-col justify-center">
-            <span className="truncate text-[13.5px] font-semibold leading-tight tracking-[-0.015em] text-[#30D158]">
+          <span className="flex min-w-0 flex-1 flex-col justify-center long:flex-row long:items-baseline long:justify-start long:gap-2">
+            <span className="truncate text-[13.5px] long:max-w-[60%] long:shrink-0 font-semibold leading-tight tracking-[-0.015em] text-[#30D158]">
               {alert.appName} Complete
             </span>
             <span className="mt-0.5 truncate text-[11.5px] font-normal leading-tight text-white/60">
@@ -96,7 +96,7 @@ export function AlertView({
       <div
         role="status"
         aria-live="polite"
-        className="flex h-[80px] w-[384px] items-center gap-2.5 px-3 py-2.5"
+        className="flex h-[80px] w-[384px] items-center gap-2.5 px-3 py-2.5 long:h-11 long:w-[560px] long:gap-2.5 long:px-2 long:py-0"
       >
         <button
           type="button"
@@ -113,7 +113,7 @@ export function AlertView({
             />
           ) : (
             <span
-              className={`flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full ${
+              className={`flex h-[40px] w-[40px] long:h-7 long:w-7 shrink-0 items-center justify-center rounded-full ${
                 isComplete ? 'bg-[#30D158]/15' : 'bg-[#FF453A]/15'
               }`}
             >
@@ -125,8 +125,8 @@ export function AlertView({
             </span>
           )}
 
-          <span className="flex min-w-0 flex-1 flex-col justify-center">
-            <span className="truncate text-[13.5px] font-semibold leading-tight tracking-[-0.015em] text-white/95">
+          <span className="flex min-w-0 flex-1 flex-col justify-center long:flex-row long:items-baseline long:justify-start long:gap-2">
+            <span className="truncate text-[13.5px] long:max-w-[60%] long:shrink-0 font-semibold leading-tight tracking-[-0.015em] text-white/95">
               {isComplete ? 'Download Complete' : 'Download Interrupted'}
             </span>
             <span className="tabular-nums-tight mt-0.5 flex min-w-0 items-center text-[11.5px] font-normal leading-tight text-white/55">
@@ -185,7 +185,7 @@ export function AlertView({
       <div
         role="status"
         aria-live="polite"
-        className="flex h-[84px] w-[392px] items-center gap-3 px-3.5 py-2.5"
+        className="flex h-[84px] w-[392px] items-center gap-3 px-3.5 py-2.5 long:h-11 long:w-[560px] long:gap-2.5 long:px-2 long:py-0"
       >
         <button
           type="button"
@@ -196,7 +196,7 @@ export function AlertView({
             <AgentLogo agent={alert.agent} iconDataUrl={agIcon} size={28} />
           ) : (
             <span
-              className={`flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full ${
+              className={`flex h-[38px] w-[38px] long:h-7 long:w-7 shrink-0 items-center justify-center rounded-full ${
                 isError ? 'bg-[#FF453A]/15' : 'bg-[#30D158]/15'
               }`}
             >
@@ -208,8 +208,8 @@ export function AlertView({
             </span>
           )}
 
-          <span className="flex min-w-0 flex-1 flex-col justify-center">
-            <span className="truncate text-[14px] font-semibold leading-tight tracking-[-0.015em] text-white/95">
+          <span className="flex min-w-0 flex-1 flex-col justify-center long:flex-row long:items-baseline long:justify-start long:gap-2">
+            <span className="truncate text-[14px] long:max-w-[60%] long:shrink-0 font-semibold leading-tight tracking-[-0.015em] text-white/95">
               {alert.title}
             </span>
             <span className="mt-0.5 truncate text-[12px] font-normal leading-tight text-white/58">
@@ -259,7 +259,7 @@ export function AlertView({
     <div
       role="status"
       aria-live="polite"
-      className={`flex items-center gap-3 p-3 ${sizeClass}`}
+      className={`flex items-center gap-3 p-3 long:h-11 long:w-[560px] long:gap-2.5 long:px-2 long:py-0 ${sizeClass}`}
     >
       <button
         type="button"
@@ -267,7 +267,7 @@ export function AlertView({
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-left outline-none"
       >
         {isReminder ? (
-          <span className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full bg-[#1C1C1E]">
+          <span className="flex h-[44px] w-[44px] long:h-7 long:w-7 shrink-0 items-center justify-center rounded-full bg-[#1C1C1E]">
             <Alarm size={19} weight="fill" className="text-[#FF9F0A]" aria-hidden="true" />
           </span>
         ) : alert.avatarDataUrl ||
@@ -280,19 +280,19 @@ export function AlertView({
               alert.title.trim().toLowerCase(),
             ) &&
             alert.title.trim().toLowerCase() !== alert.appName.trim().toLowerCase()) ? (
-          <span className="relative h-[38px] w-[38px] shrink-0">
+          <span className="relative h-[38px] w-[38px] long:h-7 long:w-7 shrink-0">
             {alert.avatarDataUrl ? (
               <img
                 src={alert.avatarDataUrl}
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                className="h-[38px] w-[38px] rounded-full object-cover select-none"
+                className="h-[38px] w-[38px] long:h-7 long:w-7 rounded-full object-cover select-none"
               />
             ) : (
               <span
                 aria-hidden="true"
-                className="flex h-[38px] w-[38px] items-center justify-center rounded-full bg-[#1E1E22] text-[15px] font-semibold text-white/85 select-none"
+                className="flex h-[38px] w-[38px] long:h-7 long:w-7 items-center justify-center rounded-full bg-[#1E1E22] text-[15px] font-semibold text-white/85 select-none"
               >
                 {(alert.title.trim().charAt(0) || alert.appName.charAt(0) || '?').toUpperCase()}
               </span>
@@ -318,7 +318,7 @@ export function AlertView({
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="h-[32px] w-[32px] shrink-0 rounded-[6px] object-contain select-none"
+            className="h-[32px] w-[32px] long:h-7 long:w-7 shrink-0 rounded-[6px] object-contain select-none"
           />
         ) : (
           <SiteBadge
@@ -330,14 +330,14 @@ export function AlertView({
           />
         )}
 
-        <span className="flex min-w-0 flex-1 flex-col justify-center">
+        <span className="flex min-w-0 flex-1 flex-col justify-center long:flex-row long:items-baseline long:justify-start long:gap-2">
           {isChromeNotification && chromeEyebrow && (
-            <span className="truncate text-[10.5px] font-medium leading-none tracking-[0.015em] text-white/48">
+            <span className="truncate text-[10.5px] long:hidden font-medium leading-none tracking-[0.015em] text-white/48">
               {chromeEyebrow}
             </span>
           )}
           <span
-            className={`${isChromeNotification ? 'mt-0.5' : ''} truncate text-[13px] font-semibold leading-tight tracking-[-0.015em] text-white/95`}
+            className={`${isChromeNotification ? 'mt-0.5' : ''} long:max-w-[60%] long:shrink-0 truncate text-[13px] font-semibold leading-tight tracking-[-0.015em] text-white/95`}
           >
             {alert.title}
           </span>
@@ -359,7 +359,7 @@ export function AlertView({
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="h-[36px] w-[36px] shrink-0 rounded-[8px] object-cover"
+            className="h-[36px] w-[36px] long:h-7 long:w-7 shrink-0 rounded-[8px] object-cover"
           />
         )}
 
@@ -370,7 +370,7 @@ export function AlertView({
               type="button"
               onClick={() => onCompleteReminder(alert.todoId)}
               aria-label="Complete reminder"
-              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-[#30D158]/20 text-[#30D158] transition-colors hover:bg-[#30D158]/30"
+              className="flex h-8 w-8 long:h-7 long:w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-[#30D158]/20 text-[#30D158] transition-colors hover:bg-[#30D158]/30"
             >
               <Check size={15} weight="fill" aria-hidden="true" />
             </button>
@@ -378,7 +378,7 @@ export function AlertView({
               type="button"
               onClick={() => onSnoozeReminder(alert.todoId)}
               aria-label="Snooze reminder for 5 minutes"
-              className="tabular-nums-tight flex h-8 cursor-pointer items-center gap-1 rounded-full border-0 bg-[#1C1C1E] px-2.5 text-[11px] font-semibold text-[#FF9F0A] transition-colors hover:bg-[#2C2C2E]"
+              className="tabular-nums-tight flex h-8 long:h-7 cursor-pointer items-center gap-1 rounded-full border-0 bg-[#1C1C1E] px-2.5 text-[11px] font-semibold text-[#FF9F0A] transition-colors hover:bg-[#2C2C2E]"
             >
               <ClockClockwise size={14} weight="fill" aria-hidden="true" />
               <span>5m</span>
@@ -389,7 +389,7 @@ export function AlertView({
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss alert"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-[#1C1C1E] text-white/55 transition-colors hover:bg-[#2C2C2E] hover:text-white/95"
+            className="flex h-8 w-8 long:h-7 long:w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-[#1C1C1E] text-white/55 transition-colors hover:bg-[#2C2C2E] hover:text-white/95"
           >
             <X size={14} weight="bold" aria-hidden="true" />
           </button>

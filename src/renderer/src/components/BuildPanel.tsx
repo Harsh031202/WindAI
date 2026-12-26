@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { CheckCircle, X, XCircle } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ISLAND_SPRING } from '@renderer/motion';
@@ -139,10 +140,10 @@ export function BuildPanel({
   const livePhrase = build.liveActivity?.trim() || 'Thinking...';
 
   return (
-    <div className="flex h-full min-h-0 flex-col justify-between overflow-hidden rounded-[20px] bg-[#0E0E11] p-3.5">
+    <div className="flex h-full min-h-0 flex-col justify-between overflow-hidden rounded-[20px] bg-[#0E0E11] p-3.5 long:grid long:grid-cols-[184px_minmax(0,1fr)] long:grid-rows-[1fr_auto] long:gap-x-[18px] long:px-4">
       {/* Header */}
-      <div className="flex shrink-0 items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 long:flex-col long:items-start long:justify-start">
+        <div className="flex min-w-0 items-center gap-2 long:w-full">
           <AgentLogo
             agent={build.agent}
             active={isRunning && !build.waiting}
@@ -195,7 +196,10 @@ export function BuildPanel({
       </div>
 
       {/* Lined-Up Task Queue */}
-      <div className="island-scroll my-2 min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
+      <div
+        style={{ '--rows': Math.ceil(totalCount / 2) || 1 } as CSSProperties}
+        className="island-scroll my-2 min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5 long:col-start-2 long:row-span-2 long:row-start-1 long:my-0 long:grid long:grid-flow-col long:grid-cols-2 long:grid-rows-[repeat(var(--rows),30px)] long:content-[safe_center] long:gap-x-4 long:space-y-0 long:border-l long:border-white/[0.08] long:pl-[18px]"
+      >
         {totalCount > 0 ? (
           build.tasks.map((task) => {
             const labelClass =
@@ -221,7 +225,7 @@ export function BuildPanel({
             );
           })
         ) : (
-          <div className="flex h-full min-h-[54px] items-center gap-2.5">
+          <div className="flex h-full min-h-[54px] items-center gap-2.5 long:col-span-2 long:min-h-0">
             {isDone ? (
               <CheckCircle size={18} weight="fill" color="#30D158" aria-hidden="true" />
             ) : isError ? (

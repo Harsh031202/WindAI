@@ -32,7 +32,7 @@ export function StatsTile({ active }: { active: boolean }) {
   const battery = stats?.battery ?? null;
   const low = battery !== null && battery <= 20 && !stats?.charging;
   return (
-    <div role="group" aria-label="PC status" className="grid h-full grid-cols-2 grid-rows-2 px-1.5 py-2">
+    <div role="group" aria-label="PC status" className="grid h-full grid-cols-2 grid-rows-2 px-1.5 py-2 long:py-1">
       <Gauge name="Battery" value={battery} color={low ? '#FF453A' : '#34C759'} charging={stats?.charging} />
       <Gauge name="Memory" value={stats?.memory} color="#0A84FF" />
       <Gauge name="CPU" value={stats?.cpu} color="#FFB340" />
@@ -64,10 +64,10 @@ function Gauge({
       aria-valuenow={known ?? undefined}
       aria-valuetext={known === null ? 'Not available' : `${known}%`}
       title={title}
-      className="flex flex-col items-center justify-center gap-1"
+      className="flex flex-col items-center justify-center gap-1 long:gap-px"
     >
       <div className="relative">
-        <svg width={SIZE} height={SIZE} aria-hidden="true" className="-rotate-90">
+        <svg viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden="true" className="h-[68px] w-[68px] -rotate-90 long:h-12 long:w-12">
           <circle cx={SIZE / 2} cy={SIZE / 2} r={(SIZE - STROKE) / 2} fill="none" strokeWidth={STROKE} stroke="rgba(255,255,255,0.13)" />
           <circle
             cx={SIZE / 2}
@@ -84,11 +84,11 @@ function Gauge({
             opacity={known ? 1 : 0}
           />
         </svg>
-        <span className="tabular-nums-tight absolute inset-0 flex items-center justify-center text-[14px] font-semibold tracking-[-0.02em] text-white/95">
+        <span className="tabular-nums-tight absolute inset-0 flex items-center justify-center text-[14px] long:text-[11.5px] font-semibold tracking-[-0.02em] text-white/95">
           {known === null ? '–' : `${known}%`}
         </span>
       </div>
-      <span className="flex items-center gap-0.5 text-[11.5px] font-medium leading-4 text-white/80">
+      <span className="flex items-center gap-0.5 text-[11.5px] font-medium leading-4 text-white/80 long:text-[11px] long:leading-[14px]">
         {charging && <Lightning size={12} weight="fill" color="#34C759" aria-hidden="true" />}
         {name}
       </span>

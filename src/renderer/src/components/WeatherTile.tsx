@@ -39,6 +39,7 @@ interface WeatherTileProps {
 
 export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange }: WeatherTileProps) {
   const { weatherCity: city, temperatureUnit: unit } = settings;
+  const long = settings.islandShape === 'length';
   const still = useReducedMotion();
   const [failed, setFailed] = useState(false);
   const [, draw] = useState(0);
@@ -84,7 +85,7 @@ export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange
   return (
     <>
       <div
-        className="control-part absolute inset-y-0 right-0 w-[200px]"
+        className="control-part absolute inset-y-0 right-0 w-[200px] long:w-[212px]"
         data-gone={wide || undefined}
         inert={wide}
       >
@@ -98,7 +99,7 @@ export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center">
           {!city ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 pb-2">
-              <WeatherIcon code={2} day moving={active && !wide && !still} size={124} />
+              <WeatherIcon code={2} day moving={active && !wide && !still} size={long ? 88 : 124} />
               <span className="flex items-center gap-1.5 text-[13px] font-semibold text-white/95">
                 <MagnifyingGlass size={14} weight="bold" aria-hidden="true" />
                 Choose your city
@@ -106,15 +107,22 @@ export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange
             </div>
           ) : (
             <>
-              <p className="m-0 mt-3 w-full truncate px-3.5 text-[13px] font-semibold leading-4 tracking-[-0.01em] text-white/95">
+              <p className="relative z-10 m-0 mt-3 w-full truncate px-3.5 text-[13px] font-semibold leading-4 tracking-[-0.01em] text-white/95">
                 {city.name}
               </p>
               {weather ? (
                 <>
-                  <WeatherIcon {...weather} moving={active && !wide && !still} size={140} />
-                  <span className="tabular-nums-tight text-[32px] font-semibold leading-10 tracking-[-0.03em] text-white/95">
+                  <span className="contents long:absolute long:right-1 long:top-3.5 long:block">
+                    <WeatherIcon {...weather} moving={active && !wide && !still} size={long ? 118 : 140} />
+                  </span>
+                  <span className="tabular-nums-tight text-[32px] font-semibold leading-10 tracking-[-0.03em] text-white/95 long:absolute long:bottom-[26px] long:left-3.5">
                     {formatTemperature(weather.temperature, unit)}
                   </span>
+                  {long && (
+                    <span className="absolute inset-x-3.5 bottom-3 truncate text-[11.5px] font-medium leading-4 text-white/60">
+                      {weatherLook(weather.code, weather.day).text}
+                    </span>
+                  )}
                 </>
               ) : (
                 <div className="pointer-events-auto flex flex-1 flex-col items-center justify-center gap-3 pb-4 text-[12px] font-medium text-white/60">
@@ -128,7 +136,7 @@ export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange
       </div>
 
       <div
-        className="control-part absolute inset-y-0 right-0 w-[408px]"
+        className="control-part absolute inset-y-0 right-0 w-[408px] long:w-[533px]"
         data-gone={!wide || undefined}
         inert={!wide}
       >
@@ -141,7 +149,7 @@ export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange
         ) : (
           city && (
             <>
-              <div className="absolute inset-x-0 top-2 flex h-7 items-center gap-1 pl-3.5 pr-2">
+              <div className="absolute inset-x-0 top-2 flex h-7 items-center gap-1 pl-3.5 pr-2 long:top-1.5">
                 <p className="m-0 min-w-0 flex-1 truncate text-[13px] font-semibold tracking-[-0.01em] text-white/95">
                   {city.name}
                   {weather && (
@@ -161,7 +169,7 @@ export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange
               {weather ? (
                 <>
                   <Hours weather={weather} settings={settings} />
-                  <div className="absolute inset-x-3 bottom-3 flex h-11 items-stretch gap-2">
+                  <div className="absolute inset-x-3 bottom-3 flex h-11 items-stretch gap-2 long:left-auto long:h-[92px] long:w-[144px] long:flex-col">
                     <Fact icon={<Drop size={20} weight="fill" color="#5CB0FF" aria-hidden="true" />} name="Rain today">
                       {weather.rain === null ? 'Unknown' : `${weather.rain}%`}
                     </Fact>
@@ -232,7 +240,7 @@ function Hours({ weather, settings }: { weather: Weather; settings: AppSettings 
   const move = (by: number) => row.current?.scrollBy({ left: by * 290, behavior: 'smooth' });
 
   return (
-    <div className="absolute inset-x-0 top-10 h-[108px]">
+    <div className="absolute inset-x-0 top-10 h-[108px] long:right-[156px] long:top-9 long:h-[100px]">
       <div
         ref={row}
         onScroll={look}
@@ -244,11 +252,11 @@ function Hours({ weather, settings }: { weather: Weather; settings: AppSettings 
         className="weather-hours flex h-full items-center overflow-x-auto overflow-y-hidden px-3"
       >
         {weather.hours.map((hour, i) => (
-          <div key={hour.time} role="listitem" className="flex w-[58px] shrink-0 flex-col items-center gap-[3px]">
+          <div key={hour.time} role="listitem" className="flex w-[58px] shrink-0 flex-col items-center gap-[3px] long:w-[54px]">
             <span className="text-[11px] font-medium leading-4 text-white/65">
               {i === 0 ? 'Now' : formatHour(hour.time, settings.clockFormat)}
             </span>
-            <WeatherIcon {...hour} moving={false} size={50} />
+            <WeatherIcon {...hour} moving={false} size={settings.islandShape === 'length' ? 46 : 50} />
             <span className="tabular-nums-tight text-[13px] font-semibold leading-4 text-white/95">
               {formatTemperature(hour.temperature, settings.temperatureUnit).slice(0, -1)}
             </span>

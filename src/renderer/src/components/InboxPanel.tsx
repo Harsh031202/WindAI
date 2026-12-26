@@ -67,7 +67,7 @@ function NativeProgressRow({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.14 }}
-        className="flex items-center justify-between gap-2 px-4 py-2"
+        className="flex items-center justify-between gap-2 px-4 py-2 long:px-[9px]"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {item.appIconDataUrl ? (
@@ -114,7 +114,7 @@ function NativeProgressRow({
           onFocus(item.hwnd);
         }
       }}
-      className="cursor-pointer px-4 py-2.5 transition-colors hover:bg-white/[0.04]"
+      className="cursor-pointer px-4 py-2.5 long:px-[9px] transition-colors hover:bg-white/[0.04]"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -211,7 +211,7 @@ function ActiveDownloadRow({
       animate={{ opacity: 1, y: 0 }}
       exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
       transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-      className="px-4 py-2.5"
+      className="px-4 py-2.5 long:px-[9px]"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -329,7 +329,7 @@ function FinishedDownloadRow({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.14 }}
-      className="flex items-center justify-between gap-2 px-4 py-2"
+      className="flex items-center justify-between gap-2 px-4 py-2 long:px-[9px]"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {iconUrl ? (
@@ -347,7 +347,7 @@ function FinishedDownloadRow({
         )}
         <span className="truncate text-[12.5px] font-medium text-white/95">{item.filename}</span>
         {sizeBytes > 0 && (
-          <span className="tabular-nums-tight shrink-0 text-[11px] font-normal text-white/40">
+          <span className="tabular-nums-tight shrink-0 text-[11px] font-normal text-white/40 long:hidden">
             {formatBytes(sizeBytes)}
           </span>
         )}
@@ -467,21 +467,29 @@ export function InboxPanel({
   };
 
   return (
-    <div className="flex min-h-0 flex-col overflow-hidden rounded-[20px] bg-[#0E0E11]">
+    <div className="flex min-h-0 flex-col overflow-hidden rounded-[20px] bg-[#0E0E11] long:h-full long:flex-row">
       {/* Minimal Header Row (rendered only when at least one item exists) */}
       {totalInboxItems > 0 && (
-        <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-1.5">
-          <span className="text-[13px] font-semibold tracking-[-0.015em] text-white/95">
+        <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-1.5 long:w-[158px] long:flex-col long:items-start long:pt-3.5 long:pr-0 long:pb-3">
+          <span className="text-[13px] font-semibold tracking-[-0.015em] text-white/95 long:hidden">
             Notifications
+          </span>
+          <span className="hidden long:block">
+            <span className="block text-[17px] font-semibold leading-tight tracking-[-0.025em] text-white/95">
+              Inbox
+            </span>
+            <span className="mt-1 block text-[11.5px] font-medium text-white/60">
+              {totalInboxItems} {totalInboxItems === 1 ? 'item' : 'items'}
+            </span>
           </span>
           {canClear && (
             <button
               type="button"
               disabled={clearingAll}
               onClick={handleClear}
-              className="cursor-pointer rounded-full border-0 bg-transparent px-2 py-0.5 text-[11px] font-medium text-white/55 transition-colors hover:bg-[#1A1A1E] hover:text-white/95 disabled:cursor-default disabled:opacity-40"
+              className="cursor-pointer rounded-full border-0 bg-transparent px-2 py-0.5 text-[11px] font-medium text-white/55 transition-colors hover:bg-[#1A1A1E] hover:text-white/95 disabled:cursor-default disabled:opacity-40 long:-ml-0.5 long:h-7 long:bg-white/[0.08] long:px-3 long:text-[11.5px] long:text-white/95"
             >
-              Clear
+              Clear<span className="hidden long:inline"> all</span>
             </button>
           )}
         </div>
@@ -492,13 +500,13 @@ export function InboxPanel({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-col items-center justify-center gap-1.5 py-6 text-center"
+          className="flex flex-col items-center justify-center gap-1.5 py-6 text-center long:flex-1"
         >
           <Tray size={24} weight="duotone" className="text-white/32" aria-hidden="true" />
           <p className="m-0 text-[12px] font-medium text-white/32">All caught up</p>
         </motion.div>
       ) : (
-        <div className="island-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="island-scroll flex min-h-0 flex-1 flex-col overflow-y-auto long:pr-[7px]">
           {/* Pinned Active & Recent Chrome Downloads + Native File Operations */}
           <AnimatePresence initial={false}>
             {visibleTransfersCount > 0 && (
@@ -512,7 +520,7 @@ export function InboxPanel({
                   notifications.length > 0 ? 'border-b border-white/[0.05]' : ''
                 }`}
               >
-                <div className="divide-y divide-white/[0.05]">
+                <div className="divide-y divide-white/[0.05] long:grid long:grid-cols-2">
                   <AnimatePresence initial={false}>
                     {activeNative.map((item) => (
                       <NativeProgressRow
@@ -554,7 +562,7 @@ export function InboxPanel({
 
           {/* Unified iOS-Style Clickable Notification Feed */}
           {notifications.length > 0 && (
-            <ul className="m-0 list-none p-0">
+            <ul className="m-0 list-none p-0 long:grid long:grid-cols-2">
               <AnimatePresence initial={false}>
                 {notifications.map((item, idx) => {
                   const isGmail =
@@ -651,7 +659,7 @@ export function InboxPanel({
                       }}
                       className={`group flex cursor-pointer ${
                         isGmail ? 'items-center' : 'items-start'
-                      } gap-3 px-4 py-3 transition-colors hover:bg-white/[0.04] ${
+                      } gap-3 px-4 py-3 transition-colors hover:bg-white/[0.04] long:min-h-[72px] long:items-center long:gap-2.5 long:px-[9px] long:py-2 ${
                         idx === notifications.length - 1 ? '' : 'border-b border-white/[0.05]'
                       }`}
                     >
@@ -723,8 +731,8 @@ export function InboxPanel({
                         )}
                       </div>
 
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1 long:grid long:grid-cols-[minmax(0,1fr)_auto] long:items-center long:gap-x-2">
+                        <div className="flex items-center justify-between gap-2 long:col-span-2">
                           <p
                             className={`m-0 truncate leading-tight ${
                               isGmail
@@ -745,7 +753,7 @@ export function InboxPanel({
                                 void onDismiss(item.id);
                               }}
                               aria-label={`Dismiss "${isGmail ? gmailSender : item.title}"`}
-                              className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-white/32 opacity-0 transition-all hover:bg-[#1A1A1E] hover:text-white/95 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
+                              className="flex h-5 w-5 shrink-0 long:hidden long:group-focus-within:flex long:group-hover:flex cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-white/32 opacity-0 transition-all hover:bg-[#1A1A1E] hover:text-white/95 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
                             >
                               <X size={12} weight="bold" aria-hidden="true" />
                             </button>
@@ -755,12 +763,12 @@ export function InboxPanel({
                         {isGmail ? (
                           <>
                             {gmailSubject && (
-                              <p className="m-0 mt-0.5 truncate text-[12.5px] font-medium leading-snug text-white/82">
+                              <p className="m-0 mt-0.5 truncate text-[12.5px] font-medium leading-snug text-white/82 long:col-span-2">
                                 {gmailSubject}
                               </p>
                             )}
                             {gmailSnippet && (
-                              <p className="m-0 mt-[1px] truncate text-[12px] font-normal leading-snug text-white/55">
+                              <p className="m-0 mt-[1px] truncate text-[12px] font-normal leading-snug text-white/55 long:col-span-2">
                                 {gmailSnippet}
                               </p>
                             )}
@@ -782,21 +790,23 @@ export function InboxPanel({
                               e.stopPropagation();
                               setReplyingId(item.id);
                             }}
-                            className="mt-2 inline-flex cursor-pointer items-center rounded-full border border-white/30 bg-white/[0.03] px-3.5 py-1 text-[12px] font-medium leading-none text-white/92 transition-colors hover:border-white/55 hover:bg-white/[0.09]"
+                            className="mt-2 inline-flex long:mt-0 long:self-start cursor-pointer items-center rounded-full border border-white/30 bg-white/[0.03] px-3.5 py-1 text-[12px] font-medium leading-none text-white/92 transition-colors hover:border-white/55 hover:bg-white/[0.09]"
                           >
                             Reply
                           </motion.button>
                         )}
 
                         {inlineRepliesEnabled && item.canReply && item.replyMeta && (
-                          <InlineReplyComposer
-                            notificationId={item.id}
-                            senderName={item.replyMeta.senderName}
-                            isOpen={replyingId === item.id}
-                            onReply={onReplyNotification}
-                            onOpenChat={() => onActivateNotification(item.id)}
-                            onClose={() => setReplyingId((cur) => (cur === item.id ? null : cur))}
-                          />
+                          <div className="long:col-span-2">
+                            <InlineReplyComposer
+                              notificationId={item.id}
+                              senderName={item.replyMeta.senderName}
+                              isOpen={replyingId === item.id}
+                              onReply={onReplyNotification}
+                              onOpenChat={() => onActivateNotification(item.id)}
+                              onClose={() => setReplyingId((cur) => (cur === item.id ? null : cur))}
+                            />
+                          </div>
                         )}
                       </div>
 

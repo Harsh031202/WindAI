@@ -53,7 +53,7 @@ export function FocusTile() {
 
   return (
     <div role="group" aria-label="Focus timer" className="relative h-full">
-      <p className="absolute left-3.5 top-3 m-0 text-[13px] font-semibold leading-4 tracking-[-0.01em] text-white/95">
+      <p className="absolute left-3.5 top-3 m-0 long:sr-only text-[13px] font-semibold leading-4 tracking-[-0.01em] text-white/95">
         Focus timer
       </p>
       {on && (
@@ -66,14 +66,14 @@ export function FocusTile() {
       )}
 
       <div
-        className="control-part absolute inset-x-0 top-[44px] flex items-start justify-center"
+        className="control-part absolute inset-x-0 top-[44px] flex items-start justify-center long:top-0.5"
         data-gone={on || undefined}
         inert={on}
       >
         {WHEELS.map(({ unit, label, last }, i) => (
           <div key={unit} className="flex">
             {i > 0 && (
-              <span aria-hidden="true" className="w-2 pt-5 text-center text-[26px] font-semibold leading-9 text-white/45">
+              <span aria-hidden="true" className="w-2 pt-5 long:pt-[18px] text-center text-[26px] font-semibold leading-9 text-white/45">
                 :
               </span>
             )}
@@ -83,7 +83,7 @@ export function FocusTile() {
       </div>
 
       <div
-        className="control-part absolute left-1/2 top-[34px] -ml-[58px] h-[116px] w-[116px]"
+        className="control-part absolute left-1/2 top-[34px] -ml-[58px] h-[116px] w-[116px] long:top-[5px] long:origin-top long:[transform:scale(0.74)]"
         data-gone={!on || undefined}
         aria-hidden={!on}
       >
@@ -115,7 +115,7 @@ export function FocusTile() {
         </span>
       </div>
 
-      <div className="absolute inset-x-0 bottom-2 flex items-center justify-center gap-2">
+      <div className="absolute inset-x-0 bottom-2 flex items-center justify-center gap-2 long:bottom-1 long:origin-bottom long:scale-90">
         <Round label="One minute less" disabled={on ? left <= MINUTE : left <= 0} onClick={() => add(-MINUTE)}>
           <Minus size={16} weight="bold" aria-hidden="true" />
         </Round>
@@ -260,7 +260,7 @@ function Wheel({
           e.preventDefault();
           go(by);
         }}
-        className="group relative flex h-[76px] w-[52px] cursor-ns-resize items-center justify-center overflow-hidden rounded-[14px] hover:bg-white/[0.09] focus-visible:bg-white/[0.09]"
+        className="group relative flex h-[76px] w-[52px] long:h-[72px] cursor-ns-resize items-center justify-center overflow-hidden rounded-[14px] hover:bg-white/[0.09] focus-visible:bg-white/[0.09]"
       >
         {([1, -1] as const).map((by) => (
           <button
@@ -291,7 +291,7 @@ function Wheel({
           </motion.span>
         </AnimatePresence>
       </div>
-      <span aria-hidden="true" className="mt-0.5 text-[10.5px] font-medium leading-4 text-white/55">
+      <span aria-hidden="true" className="mt-0.5 long:mt-0 text-[10.5px] font-medium leading-4 text-white/55">
         {label}
       </span>
     </div>

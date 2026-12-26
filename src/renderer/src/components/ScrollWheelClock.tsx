@@ -10,7 +10,6 @@ export interface TimeWheelValue {
 
 export type DrumKey = 'hours' | 'minutes' | 'seconds';
 
-const ROW_HEIGHT = 40;
 const WHEEL_STEP_PX = 26;
 const DRAG_STEP_PX = 26;
 
@@ -164,7 +163,7 @@ function NumericDrum({
 
   return (
     <div className="flex flex-col items-center">
-      <span className="mb-1.5 text-[9.5px] font-medium tracking-[0.08em] uppercase text-white/28">
+      <span className="mb-1.5 long:mb-0 text-[9.5px] font-medium tracking-[0.08em] uppercase text-white/28">
         {label}
       </span>
 
@@ -183,7 +182,7 @@ function NumericDrum({
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
         onKeyDown={handleKeyDown}
-        className="wheel-fade-mask relative h-[120px] w-[54px] cursor-ns-resize touch-none overflow-hidden rounded-[12px] select-none"
+        className="wheel-fade-mask relative h-[calc(3*var(--row))] w-[54px] long:w-12 cursor-ns-resize touch-none overflow-hidden rounded-[12px] select-none"
       >
         {/* Top ghost value (click to step -1) */}
         <button
@@ -192,7 +191,7 @@ function NumericDrum({
           tabIndex={-1}
           onClick={() => emitStep(-1)}
           aria-label={`Decrease ${label}`}
-          className="tabular-nums-tight absolute top-0 left-0 z-10 flex h-[40px] w-full cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-[18px] font-medium text-white/30 transition-colors hover:text-white/55"
+          className="tabular-nums-tight absolute top-0 left-0 z-10 flex h-(--row) w-full cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-[18px] font-medium text-white/30 transition-colors hover:text-white/55"
           style={{ transform: 'scale(0.84)' }}
         >
           {prev}
@@ -200,7 +199,7 @@ function NumericDrum({
 
         {/* Active centered value */}
         <div
-          className="pointer-events-none absolute top-[40px] left-0 z-10 flex h-[40px] w-full items-center justify-center overflow-hidden"
+          className="pointer-events-none absolute top-(--row) left-0 z-10 flex h-(--row) w-full items-center justify-center overflow-hidden"
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
@@ -241,7 +240,7 @@ function NumericDrum({
           tabIndex={-1}
           onClick={() => emitStep(1)}
           aria-label={`Increase ${label}`}
-          className="tabular-nums-tight absolute top-[80px] left-0 z-10 flex h-[40px] w-full cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-[18px] font-medium text-white/30 transition-colors hover:text-white/55"
+          className="tabular-nums-tight absolute top-[calc(2*var(--row))] left-0 z-10 flex h-(--row) w-full cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-[18px] font-medium text-white/30 transition-colors hover:text-white/55"
           style={{ transform: 'scale(0.84)' }}
         >
           {next}
@@ -291,7 +290,7 @@ function PeriodDrum({ period, hasTime, onToggle }: PeriodDrumProps) {
     <div className="flex flex-col items-center">
       <span
         aria-hidden="true"
-        className="mb-1.5 text-[9.5px] font-medium tracking-[0.08em] uppercase text-transparent select-none"
+        className="mb-1.5 long:mb-0 text-[9.5px] font-medium tracking-[0.08em] uppercase text-transparent select-none"
       >
         AP
       </span>
@@ -304,7 +303,7 @@ function PeriodDrum({ period, hasTime, onToggle }: PeriodDrumProps) {
         aria-label={`Meridiem ${period}. Press Arrow keys or click to switch AM and PM`}
         onClick={() => onToggle()}
         onKeyDown={handleKeyDown}
-        className="wheel-fade-mask relative h-[120px] w-[54px] cursor-pointer overflow-hidden rounded-[12px] select-none"
+        className="wheel-fade-mask relative h-[calc(3*var(--row))] w-[54px] long:w-12 cursor-pointer overflow-hidden rounded-[12px] select-none"
       >
         <button
           type="button"
@@ -313,9 +312,9 @@ function PeriodDrum({ period, hasTime, onToggle }: PeriodDrumProps) {
             e.stopPropagation();
             onToggle('AM');
           }}
-          className="absolute top-0 left-0 z-10 flex h-[40px] w-full cursor-pointer items-center justify-center border-0 bg-transparent p-0"
+          className="absolute top-0 left-0 z-10 flex h-(--row) w-full cursor-pointer items-center justify-center border-0 bg-transparent p-0"
           style={{
-            transform: `translateY(${period === 'AM' ? 40 : 0}px)`,
+            transform: `translateY(calc(${period === 'AM' ? 1 : 0} * var(--row)))`,
             transition: prefersReducedMotion
               ? 'none'
               : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -341,9 +340,9 @@ function PeriodDrum({ period, hasTime, onToggle }: PeriodDrumProps) {
             e.stopPropagation();
             onToggle('PM');
           }}
-          className="absolute top-0 left-0 z-10 flex h-[40px] w-full cursor-pointer items-center justify-center border-0 bg-transparent p-0"
+          className="absolute top-0 left-0 z-10 flex h-(--row) w-full cursor-pointer items-center justify-center border-0 bg-transparent p-0"
           style={{
-            transform: `translateY(${period === 'PM' ? 40 : 80}px)`,
+            transform: `translateY(calc(${period === 'PM' ? 1 : 2} * var(--row)))`,
             transition: prefersReducedMotion
               ? 'none'
               : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -427,12 +426,12 @@ export function ScrollWheelClock({ value, onChange }: ScrollWheelClockProps) {
   };
 
   return (
-    <div className="relative mx-auto flex w-full max-w-[300px] items-center justify-center py-2">
+    <div className="relative mx-auto flex w-full max-w-[300px] items-center justify-center py-2 [--row:40px] long:py-0 long:[--row:34px]">
       {/* Seamless horizontal borderless selection band across all 4 drums */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute right-2 left-2 h-[40px] rounded-[14px] bg-[#1A1A1E]"
-        style={{ top: `calc(50% - ${ROW_HEIGHT / 2 - 10}px)` }}
+        // Lower than the middle by half of the labels above the drums.
+        className="pointer-events-none absolute top-[calc(50%-10px)] right-2 left-2 h-[40px] rounded-[14px] bg-[#1A1A1E] long:top-[calc(50%-13px)]"
       />
 
       <div className="relative z-10 flex items-center justify-center gap-1.5">
@@ -448,10 +447,10 @@ export function ScrollWheelClock({ value, onChange }: ScrollWheelClockProps) {
         />
 
         <div aria-hidden="true" className="flex flex-col items-center select-none">
-          <span className="mb-1.5 text-[9.5px] font-medium tracking-[0.08em] uppercase text-transparent">
+          <span className="mb-1.5 long:mb-0 text-[9.5px] font-medium tracking-[0.08em] uppercase text-transparent">
             :
           </span>
-          <span className="flex h-[120px] items-center justify-center text-[19px] font-semibold leading-none text-white/25">
+          <span className="flex h-[calc(3*var(--row))] items-center justify-center text-[19px] font-semibold leading-none text-white/25">
             :
           </span>
         </div>
@@ -468,10 +467,10 @@ export function ScrollWheelClock({ value, onChange }: ScrollWheelClockProps) {
         />
 
         <div aria-hidden="true" className="flex flex-col items-center select-none">
-          <span className="mb-1.5 text-[9.5px] font-medium tracking-[0.08em] uppercase text-transparent">
+          <span className="mb-1.5 long:mb-0 text-[9.5px] font-medium tracking-[0.08em] uppercase text-transparent">
             :
           </span>
-          <span className="flex h-[120px] items-center justify-center text-[19px] font-semibold leading-none text-white/25">
+          <span className="flex h-[calc(3*var(--row))] items-center justify-center text-[19px] font-semibold leading-none text-white/25">
             :
           </span>
         </div>

@@ -300,7 +300,9 @@ function TodoRow({
           : { opacity: 0, x: -16, height: 0, overflow: 'hidden' }
       }
       transition={{ duration: 0.2, layout: ISLAND_SPRING }}
-      className={`${isLast ? '' : 'border-b border-white/[0.05]'} group py-2`}
+      className={`${isLast ? '' : 'border-b border-white/[0.05]'} group py-2 long:py-1.5 long:nth-last-2:odd:border-b-0 ${
+        isEditingTime ? 'long:col-span-2' : ''
+      }`}
     >
       <div className="flex items-center justify-between gap-3">
         {/* Left Content Column */}
@@ -379,7 +381,7 @@ function TodoRow({
             type="button"
             onClick={() => onDelete(todo.id)}
             aria-label={`Delete "${todo.title}"`}
-            className="pointer-events-none flex h-6 w-6 translate-x-1 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-white/35 opacity-0 transition-all duration-150 hover:bg-[#FF453A]/15 hover:text-[#FF453A] focus-visible:pointer-events-auto focus-visible:translate-x-0 focus-visible:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-x-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100"
+            className="pointer-events-none flex h-6 w-6 translate-x-1 long:hidden long:group-focus-within:flex long:group-hover:flex cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-white/35 opacity-0 transition-all duration-150 hover:bg-[#FF453A]/15 hover:text-[#FF453A] focus-visible:pointer-events-auto focus-visible:translate-x-0 focus-visible:opacity-100 group-focus-within:pointer-events-auto group-focus-within:translate-x-0 group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:translate-x-0 group-hover:opacity-100"
           >
             <Trash size={14} weight="fill" aria-hidden="true" />
           </button>
@@ -548,6 +550,8 @@ function TodoRow({
 }
 
 interface TodoPanelProps {
+  /** In the low, wide island. */
+  long: boolean;
   todos: TodoItem[];
   now: number;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -561,6 +565,7 @@ interface TodoPanelProps {
 }
 
 export function TodoPanel({
+  long,
   todos,
   now,
   inputRef,
@@ -780,8 +785,9 @@ export function TodoPanel({
   return (
     <div
       // A short list still has to leave room for the whole menu.
-      style={{ minHeight: menuOpen ? 168 : undefined }}
-      className="relative flex min-h-0 flex-col overflow-hidden rounded-[20px] bg-[#0E0E11]"
+      className={`relative flex flex-col overflow-hidden rounded-[20px] bg-[#0E0E11] long:h-full ${
+        menuOpen ? 'min-h-[168px] long:min-h-0' : 'min-h-0'
+      }`}
     >
       <AnimatePresence mode="wait" initial={false}>
         {wizardOpen ? (
@@ -791,9 +797,10 @@ export function TodoPanel({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 6 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="h-[288px] min-h-0"
+            className="h-[288px] min-h-0 long:h-full"
           >
             <AddTaskWizard
+              long={long}
               inputRef={inputRef}
               onCancel={() => setWizardOpen(false)}
               onSave={handleWizardSave}
@@ -806,22 +813,22 @@ export function TodoPanel({
             animate={{ opacity: 1, scale: 1 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.985 }}
             transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-            className="flex min-h-0 flex-col"
+            className="flex min-h-0 flex-col long:h-full long:flex-row"
           >
             {/* Compact Card Header */}
-            <div className="shrink-0 px-4 pt-3.5 pb-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
+            <div className="shrink-0 px-4 pt-3.5 pb-2.5 long:grid long:w-[164px] long:grid-cols-[28px_1fr_28px] long:grid-rows-[auto_auto_1fr] long:gap-x-1 long:pr-0 long:pb-3">
+              <div className="flex items-center justify-between gap-2 long:contents">
+                <div className="flex min-w-0 items-center gap-2 long:col-span-3 long:flex-col long:items-start long:gap-1">
                   <h2 className="m-0 truncate text-[17px] font-semibold leading-tight tracking-[-0.025em] text-white/95">
                     My Everyday
                   </h2>
-                  <span className="tabular-nums-tight shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-white/40">
+                  <span className="tabular-nums-tight shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-white/40 long:bg-transparent long:p-0 long:text-[11.5px] long:text-white/60">
                     {pendingCount} left
                   </span>
                 </div>
 
                 {/* Top-Right Action Cluster (+ and Overflow Menu) */}
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-1.5 long:contents">
                   <motion.button
                     type="button"
                     aria-label="Add task"
@@ -830,12 +837,12 @@ export function TodoPanel({
                     whileTap={prefersReducedMotion ? undefined : { scale: 0.9 }}
                     transition={ISLAND_SPRING}
                     onClick={handleOpenWizard}
-                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-white/[0.06] text-white/90 transition-colors hover:bg-white/[0.12] hover:text-white"
+                    className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-white/[0.06] text-white/90 transition-colors hover:bg-white/[0.12] hover:text-white long:row-start-3 long:self-end"
                   >
                     <Plus size={16} weight="bold" aria-hidden="true" />
                   </motion.button>
 
-                  <div ref={menuContainerRef} className="relative shrink-0">
+                  <div ref={menuContainerRef} className="relative shrink-0 long:col-start-3 long:row-start-3 long:self-end">
                     <button
                       ref={menuTriggerRef}
                       id={menuTriggerId}
@@ -867,8 +874,7 @@ export function TodoPanel({
                               : { opacity: 0, scale: 0.92, y: -4 }
                           }
                           transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                          style={{ transformOrigin: 'top right' }}
-                          className="absolute top-8 right-0 z-30 w-[192px] rounded-[14px] bg-[#1A1A1E] p-1 shadow-2xl"
+                          className="absolute top-8 right-0 z-30 w-[192px] origin-top-right long:top-auto long:right-auto long:bottom-0 long:left-8 long:origin-bottom-left rounded-[14px] bg-[#1A1A1E] p-1 shadow-2xl"
                         >
                           <button
                             ref={(el) => {
@@ -931,12 +937,12 @@ export function TodoPanel({
               </div>
 
               {/* Sub-Bar Row */}
-              <div className="mt-1.5 flex h-[20px] items-center justify-between gap-2 text-[11.5px]">
-                <div className="flex min-w-0 items-center gap-1.5 text-white/45">
+              <div className="mt-1.5 flex h-[20px] items-center justify-between gap-2 text-[11.5px] long:contents">
+                <div className="flex min-w-0 items-center gap-1.5 text-white/45 long:col-span-3 long:row-start-2 long:mt-1 long:text-white/55">
                   <CalendarBlank
                     size={13}
                     weight="duotone"
-                    className="shrink-0 text-white/45"
+                    className="shrink-0 text-white/45 long:hidden"
                     aria-hidden="true"
                   />
                   <span className="truncate font-normal">{formatFullDateLabel(now)}</span>
@@ -946,7 +952,7 @@ export function TodoPanel({
                   type="button"
                   onClick={handleCycleFilter}
                   aria-label={`Filter tasks: ${FILTER_LABELS[filter]}. Click to cycle`}
-                  className="flex shrink-0 cursor-pointer items-center gap-1.5 overflow-hidden rounded-full border-0 bg-transparent px-1.5 py-0.5 text-[11.5px] font-medium text-white/60 transition-colors hover:bg-white/[0.06] hover:text-white/95"
+                  className="flex shrink-0 cursor-pointer items-center gap-1.5 overflow-hidden rounded-full border-0 bg-transparent px-1.5 py-0.5 text-[11.5px] long:row-start-3 long:h-7 long:justify-center long:self-end font-medium text-white/60 transition-colors hover:bg-white/[0.06] hover:text-white/95"
                 >
                   <ListBullets size={13} weight="bold" aria-hidden="true" />
                   <span className="relative inline-flex h-4 items-center overflow-hidden">
@@ -968,9 +974,9 @@ export function TodoPanel({
             </div>
 
             {/* Full-Height Hairline Task List */}
-            <div className="island-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-3">
+            <div className="island-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-3 long:pb-0 long:pl-3.5">
               {visibleTodos.length === 0 ? (
-                <div className="flex flex-col items-center justify-center gap-1.5 pt-1 pb-3 text-center">
+                <div className="flex flex-col items-center justify-center gap-1.5 pt-1 pb-3 text-center long:h-full">
                   <CheckCircle size={26} weight="duotone" className="text-white/32" aria-hidden="true" />
                   <p className="m-0 text-[12.5px] font-medium text-white/55">
                     {filter === 'completed'
@@ -982,11 +988,11 @@ export function TodoPanel({
                   <p className="m-0 text-[11px] font-normal text-white/32">
                     {filter === 'completed'
                       ? 'Check off a task to see it here'
-                      : 'Tap + above to add a reminder'}
+                      : `Tap + ${long ? '' : 'above '}to add a reminder`}
                   </p>
                 </div>
               ) : (
-                <ul className="m-0 list-none p-0">
+                <ul className="m-0 list-none p-0 long:grid long:grid-cols-2 long:gap-x-[18px]">
                   <AnimatePresence initial={false}>
                     {visibleTodos.map((todo, idx) => (
                       <TodoRow

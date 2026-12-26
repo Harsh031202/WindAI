@@ -104,18 +104,20 @@ function Row({ item, copy, onCopy, onPin, onRemove }: RowProps) {
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={still ? { opacity: 0 } : { opacity: 0, x: -16, height: 0, overflow: 'hidden' }}
       transition={{ duration: 0.2, layout: ISLAND_SPRING }}
-      className="group relative -mx-2"
+      className="group relative -mx-2 long:mx-0"
     >
       <button
         type="button"
         onClick={onCopy}
         title={item.kind === 'files' ? item.paths.join('\n') : item.text}
         aria-label={`Copy ${title}`}
-        className="flex w-full cursor-pointer items-center gap-2.5 rounded-[13px] border-0 bg-transparent py-[7px] pl-2 pr-[68px] text-left transition-colors hover:bg-white/[0.06]"
+        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[13px] border-0 bg-transparent py-[7px] pl-2 pr-[68px] text-left transition-colors hover:bg-white/[0.06] long:py-1.5 ${
+          item.pinned ? 'long:pr-9' : 'long:not-group-hover:not-group-focus-within:pr-2'
+        }`}
       >
         <Tile item={item} copied={copy === 'done'} />
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 break-words text-[13px] font-medium leading-[17px] text-white/95">
+          <span className="line-clamp-2 long:line-clamp-1 break-words text-[13px] font-medium leading-[17px] text-white/95">
             {title}
           </span>
           <span className="relative block h-[15px] overflow-hidden text-[11px] font-medium leading-[15px]">
@@ -258,18 +260,27 @@ export function ShelfPanel({ active, onInputFocusChange }: ShelfPanelProps) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, height: 0 }}
       transition={{ duration: 0.2, layout: ISLAND_SPRING }}
-      className="pb-0.5 pt-1.5 text-[11px] font-semibold text-white/45"
+      className="pb-0.5 pt-1.5 text-[11px] font-semibold text-white/45 long:hidden"
     >
       {text}
     </motion.li>
   );
 
   return (
-    <div className="relative flex min-h-0 flex-col overflow-hidden rounded-[20px] bg-[#0E0E11]">
-      <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-1.5 pt-3.5">
-        <h2 className="m-0 truncate text-[17px] font-semibold leading-tight tracking-[-0.025em] text-white/95">
-          Clipboard
-        </h2>
+    <div className="relative flex min-h-0 flex-col overflow-hidden rounded-[20px] bg-[#0E0E11] long:h-full long:flex-row">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-1.5 pt-3.5 long:w-[158px] long:flex-col long:items-start long:pb-3 long:pr-0">
+        <div className="contents long:block">
+          <h2 className="m-0 truncate text-[17px] font-semibold leading-tight tracking-[-0.025em] text-white/95">
+            Clipboard
+          </h2>
+          {items.length > 0 && (
+            <p className="m-0 mt-1 hidden text-[11.5px] font-medium leading-[1.6] text-white/60 long:block">
+              {items.length} {items.length === 1 ? 'thing' : 'things'}
+              <br />
+              Until you restart
+            </p>
+          )}
+        </div>
         <motion.button
           ref={addButton}
           type="button"
@@ -293,68 +304,70 @@ export function ShelfPanel({ active, onInputFocusChange }: ShelfPanelProps) {
         </motion.button>
       </div>
 
-      <AnimatePresence initial={false}>
-        {writing && (
-          <motion.div
-            key="writer"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={still ? { duration: 0 } : ISLAND_SPRING}
-            className="shrink-0 overflow-hidden"
-          >
-            <div className="relative mx-4 mb-1.5 mt-1 rounded-[14px] bg-[#1A1A1E]">
-              <textarea
-                ref={field}
-                value={draft}
-                rows={2}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={handleKeyDown}
-                onFocus={() => onInputFocusChange(true)}
-                onBlur={() => onInputFocusChange(false)}
-                placeholder="Write or paste some text"
-                aria-label="Text to keep"
-                className="island-scroll block max-h-[88px] w-full resize-none border-0 bg-transparent py-2.5 pl-3 pr-12 text-[13px] leading-[18px] text-white/95 outline-none [field-sizing:content] placeholder:text-white/38 focus-visible:outline-none"
-              />
-              <motion.button
-                type="button"
-                onClick={() => void save()}
-                disabled={!draft.trim()}
-                aria-label="Keep this text"
-                title="Keep (Enter)"
-                whileTap={still ? undefined : { scale: 0.88 }}
-                className="absolute bottom-2 right-2 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-[#0A84FF] text-white transition-[background-color,opacity] hover:bg-[#1a8eff] disabled:cursor-default disabled:opacity-35"
-              >
-                <ArrowUp size={14} weight="bold" aria-hidden="true" />
-              </motion.button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <div className="contents long:flex long:min-w-0 long:flex-1 long:flex-col">
+        <AnimatePresence initial={false}>
+          {writing && (
+            <motion.div
+              key="writer"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={still ? { duration: 0 } : ISLAND_SPRING}
+              className="shrink-0 overflow-hidden"
+            >
+              <div className="relative mx-4 mb-1.5 mt-1 rounded-[14px] bg-[#1A1A1E] long:ml-3 long:mt-3">
+                <textarea
+                  ref={field}
+                  value={draft}
+                  rows={2}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  onFocus={() => onInputFocusChange(true)}
+                  onBlur={() => onInputFocusChange(false)}
+                  placeholder="Write or paste some text"
+                  aria-label="Text to keep"
+                  className="island-scroll block max-h-[88px] w-full resize-none border-0 bg-transparent py-2.5 pl-3 pr-12 text-[13px] leading-[18px] text-white/95 outline-none [field-sizing:content] placeholder:text-white/38 focus-visible:outline-none"
+                />
+                <motion.button
+                  type="button"
+                  onClick={() => void save()}
+                  disabled={!draft.trim()}
+                  aria-label="Keep this text"
+                  title="Keep (Enter)"
+                  whileTap={still ? undefined : { scale: 0.88 }}
+                  className="absolute bottom-2 right-2 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border-0 bg-[#0A84FF] text-white transition-[background-color,opacity] hover:bg-[#1a8eff] disabled:cursor-default disabled:opacity-35"
+                >
+                  <ArrowUp size={14} weight="bold" aria-hidden="true" />
+                </motion.button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-      <div className="island-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pb-2.5">
-        {items.length === 0 ? (
-          <div className="flex flex-col items-center pb-5 pt-2 text-center">
-            <span className="-my-4 scale-[0.58]">
-              <ShelfTray />
-            </span>
-            <p className="m-0 text-[12.5px] font-medium text-white/60">
-              Copy something, or drag it to the island
-            </p>
-            <p className="m-0 mt-1 text-[11px] text-white/38">
-              It waits here until you restart. Pin it to keep it longer.
-            </p>
-          </div>
-        ) : (
-          <ul className="m-0 list-none p-0">
-            <AnimatePresence initial={false}>
-              {pinned.length > 0 && heading('Pinned')}
-              {pinned.map(row)}
-              {loose.length > 0 && heading('Until you restart')}
-              {loose.map(row)}
-            </AnimatePresence>
-          </ul>
-        )}
+        <div className="island-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 pb-2.5 long:pb-0 long:pl-3 long:pr-2.5">
+          {items.length === 0 ? (
+            <div className="flex flex-col items-center pb-5 pt-2 text-center long:pb-2">
+              <span className="-my-4 scale-[0.58]">
+                <ShelfTray />
+              </span>
+              <p className="m-0 text-[12.5px] font-medium text-white/60">
+                Copy something, or drag it to the island
+              </p>
+              <p className="m-0 mt-1 text-[11px] text-white/38">
+                It waits here until you restart. Pin it to keep it longer.
+              </p>
+            </div>
+          ) : (
+            <ul className="m-0 list-none p-0 long:grid long:grid-cols-2 long:gap-x-2">
+              <AnimatePresence initial={false}>
+                {pinned.length > 0 && heading('Pinned')}
+                {pinned.map(row)}
+                {loose.length > 0 && heading('Until you restart')}
+                {loose.map(row)}
+              </AnimatePresence>
+            </ul>
+          )}
+        </div>
       </div>
     </div>
   );

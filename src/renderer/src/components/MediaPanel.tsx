@@ -49,7 +49,7 @@ function MediaCover({ thumbnailUrl, small }: { thumbnailUrl: string; small: bool
     <div
       className={`media-cover relative flex shrink-0 items-center justify-center overflow-hidden bg-white/[0.08] ${
         small ? 'h-9 rounded-[9px]' : 'h-[104px] rounded-[14px]'
-      } ${wide ? 'aspect-video' : 'aspect-square'}`}
+      } ${wide ? 'aspect-video long:h-[100px]' : 'aspect-square long:h-[124px]'} long:row-span-3 long:self-center long:rounded-[16px]`}
     >
       <Waveform size={26} weight="duotone" className="text-white/55" aria-hidden="true" />
       {src && (
@@ -266,7 +266,7 @@ export function MediaPanel({
             }
             aria-label="Pause all other playing media sources"
             title="Pause background players"
-            className={`absolute top-3 ${coverCard || lyrics ? 'right-14' : 'left-4'} z-20 inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/12 px-2 py-0.5 text-[11px] font-medium text-white/95 transition-colors hover:bg-white/20`}
+            className={`absolute top-3 ${coverCard || lyrics ? 'right-14' : 'left-4'} long:top-auto long:right-[68px] long:bottom-1.5 long:left-auto z-20 inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/12 px-2 py-0.5 text-[11px] font-medium text-white/95 transition-colors hover:bg-white/20`}
           >
             <SpeakerSimpleSlash size={12} weight="fill" aria-hidden="true" />
             <span>Solo</span>
@@ -275,7 +275,7 @@ export function MediaPanel({
       </AnimatePresence>
 
       {/* Top-Right Equalizer */}
-      <div className="pointer-events-none absolute top-3.5 right-4 z-20">
+      <div className="pointer-events-none absolute top-3.5 right-4 z-20 long:hidden">
         <AudioWaveform
           bars={5}
           playing={isActivePlaying}
@@ -290,7 +290,7 @@ export function MediaPanel({
           type="button"
           onClick={() => stepSession(-1)}
           aria-label="Scroll to previous media player"
-          className="absolute top-[50px] left-2 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-black/45 text-white/80 opacity-0 transition-opacity hover:bg-black/70 hover:text-white/95 focus-visible:opacity-100 group-hover:opacity-100"
+          className="absolute top-[50px] left-2 long:top-[60px] long:left-0 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-black/45 text-white/80 opacity-0 transition-opacity hover:bg-black/70 hover:text-white/95 focus-visible:opacity-100 group-hover:opacity-100"
         >
           <CaretLeft size={13} weight="fill" aria-hidden="true" />
         </button>
@@ -300,7 +300,7 @@ export function MediaPanel({
           type="button"
           onClick={() => stepSession(1)}
           aria-label="Scroll to next media player"
-          className="absolute top-[50px] right-2 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-black/45 text-white/80 opacity-0 transition-opacity hover:bg-black/70 hover:text-white/95 focus-visible:opacity-100 group-hover:opacity-100"
+          className="absolute top-[50px] right-2 long:top-[60px] long:right-0 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-black/45 text-white/80 opacity-0 transition-opacity hover:bg-black/70 hover:text-white/95 focus-visible:opacity-100 group-hover:opacity-100"
         >
           <CaretRight size={13} weight="fill" aria-hidden="true" />
         </button>
@@ -323,15 +323,15 @@ export function MediaPanel({
               <div
                 key={session.id}
                 aria-hidden={!isSelected}
-                className="flex h-full w-full shrink-0 flex-col justify-between px-5 pt-4 pb-2"
+                className="flex h-full w-full shrink-0 flex-col justify-between px-5 pt-4 pb-2 long:grid long:grid-cols-[auto_minmax(0,1fr)_148px] long:grid-rows-[auto_minmax(0,1fr)_auto] long:gap-x-5 long:px-2.5 long:pt-2.5 long:pb-2.5 long:pr-6"
               >
                 {/* Metadata Block: beside the cover, or centered without one. Lyrics take its lower part. */}
-                <div className={coverUrl || words ? 'relative h-[104px] shrink-0' : undefined}>
+                <div className={coverUrl || words ? 'relative h-[104px] shrink-0 long:contents' : 'long:col-start-2 long:row-span-2 long:self-center'}>
                   <div
                     className={
                       coverUrl
-                        ? `flex items-center ${words ? 'gap-[11px] pr-8' : 'gap-4'}`
-                        : `mx-auto pt-0.5 text-center ${
+                        ? `flex items-center long:contents ${words ? 'gap-[11px] pr-8' : 'gap-4'}`
+                        : `mx-auto pt-0.5 text-center ${words ? 'long:col-start-2 long:mx-0 long:max-w-full long:pt-0 long:text-left' : ''} ${
                             activePlayingCount >= 2 ? 'max-w-[64%]' : 'max-w-[78%]'
                           }`
                     }
@@ -346,8 +346,8 @@ export function MediaPanel({
                         className="mx-auto mb-2 h-[46px] w-[46px] rounded-[12px] object-contain select-none"
                       />
                     )}
-                    <div className="min-w-0">
-                      <p className={`m-0 ${coverUrl && !words ? 'line-clamp-2' : 'truncate'} ${words ? 'text-[13.5px]' : 'text-[15px]'} font-semibold leading-tight tracking-[-0.02em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]`}>
+                    <div className="min-w-0 long:col-start-2">
+                      <p className={`m-0 ${coverUrl && !words ? 'line-clamp-2' : 'truncate'} ${words ? 'text-[13.5px] long:text-[15px]' : 'text-[15px]'} font-semibold leading-tight tracking-[-0.02em] text-white/95 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]`}>
                         {session.title || session.sourceLabel}
                       </p>
                       <p className={`m-0 mt-0.5 truncate ${words ? 'text-[12px]' : 'text-[12.5px]'} font-medium leading-tight text-white/85 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]`}>
@@ -360,15 +360,17 @@ export function MediaPanel({
                 </div>
 
                 {/* Middle Row: Isolated 1 Hz Memoized Scrubber */}
-                <MediaProgressBar
-                  session={session}
-                  sliderId={sliderId}
-                  isSelected={isSelected}
-                  onCommand={onCommand}
-                />
+                <div className="contents long:col-start-2 long:row-start-3 long:block">
+                  <MediaProgressBar
+                    session={session}
+                    sliderId={sliderId}
+                    isSelected={isSelected}
+                    onCommand={onCommand}
+                  />
+                </div>
 
                 {/* Bottom Row: Optional Heart + Transport Controls + Clickable Per-Card Source Pill */}
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center">
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center long:col-start-3 long:row-span-3 long:row-start-1 long:grid-cols-[auto_minmax(0,1fr)] long:grid-rows-[32px_1fr]">
                   <div className="flex justify-start">
                     {session.canLike ? (
                       (() => {
@@ -433,7 +435,7 @@ export function MediaPanel({
                     ) : null}
                   </div>
 
-                  <div className="flex items-center justify-center gap-4 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
+                  <div className="flex items-center justify-center gap-4 long:col-span-2 long:row-start-2 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]">
                     <motion.button
                       type="button"
                       tabIndex={isSelected ? 0 : -1}
@@ -502,7 +504,7 @@ export function MediaPanel({
                     </motion.button>
                   </div>
 
-                  <div className="flex justify-end">
+                  <div className="flex min-w-0 justify-end">
                     {effectiveSessions.length > 1 ? (
                       <button
                         type="button"
@@ -510,7 +512,7 @@ export function MediaPanel({
                         onClick={cycleNext}
                         title="Switch media source"
                         aria-label={`${session.sourceLabel}, source ${slideIdx + 1} of ${effectiveSessions.length}. Activate to switch`}
-                        className="inline-flex max-w-[158px] cursor-pointer items-center gap-1.5 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-medium text-white/85 transition-colors hover:bg-black/65 hover:text-white/95"
+                        className="inline-flex max-w-[158px] long:max-w-full cursor-pointer items-center gap-1.5 rounded-full bg-black/45 px-2 py-0.5 text-[11px] font-medium text-white/85 transition-colors hover:bg-black/65 hover:text-white/95"
                       >
                         {session.appIconDataUrl && (
                           <img
@@ -527,7 +529,7 @@ export function MediaPanel({
                         </span>
                       </button>
                     ) : (
-                      <span className="inline-flex max-w-[140px] items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-0.5 text-[11px] font-medium text-white/80">
+                      <span className="inline-flex max-w-[140px] long:max-w-full items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-0.5 text-[11px] font-medium text-white/80">
                         {session.appIconDataUrl && (
                           <img
                             src={session.appIconDataUrl}
@@ -553,7 +555,7 @@ export function MediaPanel({
         <div
           role="tablist"
           aria-label="Active media players"
-          className="relative z-20 flex shrink-0 items-center justify-center gap-1.5 pb-2.5 pt-0.5"
+          className="relative z-20 flex shrink-0 items-center justify-center gap-1.5 pb-2.5 pt-0.5 long:absolute long:inset-x-0 long:bottom-0 long:pb-0"
         >
           {effectiveSessions.map((session) => {
             const isSelected = session.id === activeSession.id;

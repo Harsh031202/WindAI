@@ -47,6 +47,8 @@ export type IslandTab = 'control' | 'todos' | 'inbox' | 'media' | 'clipboard' | 
 const CHROME_HEIGHT = 68;
 /** Open height of the tabs that do not size themselves to their content. */
 export const PANEL_HEIGHT = 284;
+/** The open island in its low, wide shape, the same for every tab. */
+export const LONG_SIZE = { w: 664, h: 212 };
 
 export interface FitHeights {
   todos?: number;
@@ -158,6 +160,7 @@ export function ExpandedView({
   onMediaCommand,
   onDismissBuild,
 }: ExpandedViewProps) {
+  const long = settings.islandShape === 'length';
   const tabRefs = useRef<Partial<Record<IslandTab, HTMLButtonElement | null>>>({});
   const todosRef = useRef<HTMLDivElement | null>(null);
   const inboxRef = useRef<HTMLDivElement | null>(null);
@@ -304,7 +307,7 @@ export function ExpandedView({
       role="dialog"
       aria-label="Dynamic Island control panel"
       style={{ height }}
-      className="flex w-[432px] flex-col gap-2.5 p-3"
+      className="flex w-[432px] flex-col gap-2.5 p-3 long:w-[664px]"
     >
       <header
         data-gone={cardOpen || undefined}
@@ -404,7 +407,7 @@ export function ExpandedView({
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           style={{
             position: 'absolute',
-            inset: '0 0 auto',
+            inset: long ? 0 : '0 0 auto',
             maxHeight: 356 - CHROME_HEIGHT,
             pointerEvents: activeTab === 'todos' ? 'auto' : 'none',
             visibility: activeTab === 'todos' ? 'visible' : 'hidden',
@@ -413,6 +416,7 @@ export function ExpandedView({
           className="flex flex-col"
         >
           <TodoPanel
+            long={long}
             todos={todos}
             now={now}
             inputRef={todoInputRef}
@@ -440,7 +444,7 @@ export function ExpandedView({
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           style={{
             position: 'absolute',
-            inset: '0 0 auto',
+            inset: long ? 0 : '0 0 auto',
             maxHeight: 336 - CHROME_HEIGHT,
             pointerEvents: activeTab === 'inbox' ? 'auto' : 'none',
             visibility: activeTab === 'inbox' ? 'visible' : 'hidden',
@@ -479,7 +483,7 @@ export function ExpandedView({
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           style={{
             position: 'absolute',
-            inset: '0 0 auto',
+            inset: long ? 0 : '0 0 auto',
             maxHeight: 356 - CHROME_HEIGHT,
             pointerEvents: activeTab === 'clipboard' ? 'auto' : 'none',
             visibility: activeTab === 'clipboard' ? 'visible' : 'hidden',
