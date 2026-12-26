@@ -11,6 +11,7 @@ import {
 } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { CARD_EXIT_TRANSITION, CARD_TRANSITION } from '@renderer/motion';
+import { notifButtons } from '@renderer/utils/notifButtons';
 import {
   formatBytes,
   formatEta,
@@ -26,6 +27,7 @@ import type {
   NotificationReplyResult,
 } from '@shared/types';
 import { InlineReplyComposer } from './InlineReplyComposer';
+import { NotifButtons } from './NotifButtons';
 import { SiteBadge } from './SiteBadge';
 
 interface InboxPanelProps {
@@ -602,6 +604,7 @@ export function InboxPanel({
                   const resolvedIcon =
                     item.appIconDataUrl ?? (item.isChrome && !item.siteDomain ? chromeIconDataUrl : null) ?? '';
                   const rightThumb = item.imageDataUrl ?? item.thumbnailBase64 ?? null;
+                  const buttons = notifButtons(item, inlineRepliesEnabled);
                   const isMessaging =
                     !isGmail &&
                     (Boolean(item.canReply) ||
@@ -779,21 +782,13 @@ export function InboxPanel({
                           </p>
                         )}
 
-                        {inlineRepliesEnabled &&
-                          item.canReply &&
-                          item.replyMeta &&
-                          replyingId !== item.id && (
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.94 }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setReplyingId(item.id);
-                            }}
-                            className="mt-2 inline-flex long:mt-0 long:self-start cursor-pointer items-center rounded-full border border-white/30 bg-white/[0.03] px-3.5 py-1 text-[12px] font-medium leading-none text-white/92 transition-colors hover:border-white/55 hover:bg-white/[0.09]"
-                          >
-                            Reply
-                          </motion.button>
+                        {buttons.any && replyingId !== item.id && (
+                          <NotifButtons
+                            id={item.id}
+                            buttons={buttons}
+                            onReply={() => setReplyingId(item.id)}
+                            className="flex-wrap long:col-span-2 long:mt-1"
+                          />
                         )}
 
                         {inlineRepliesEnabled && item.canReply && item.replyMeta && (

@@ -1412,6 +1412,8 @@ namespace WindAISetup
             "chrome-island-bridge/gmail-avatar-cache.js",
             "chrome-island-bridge/insta-thread-hook.js",
             "chrome-island-bridge/telegram-avatar-cache.js",
+            "chrome-island-bridge/read-watch.js",
+            "chrome-island-bridge/mail-finder.js",
             "chrome-island-bridge/install-token.txt"
         };
 
@@ -2350,6 +2352,8 @@ namespace WindAISetup
                     AddUniqueRelative(manifestFiles, "chrome-island-bridge/gmail-avatar-cache.js");
                     AddUniqueRelative(manifestFiles, "chrome-island-bridge/insta-thread-hook.js");
                     AddUniqueRelative(manifestFiles, "chrome-island-bridge/telegram-avatar-cache.js");
+                    AddUniqueRelative(manifestFiles, "chrome-island-bridge/read-watch.js");
+                    AddUniqueRelative(manifestFiles, "chrome-island-bridge/mail-finder.js");
                     AddUniqueRelative(manifestDirs, "resources");
                     AddUniqueRelative(manifestDirs, "chrome-island-bridge");
                 }

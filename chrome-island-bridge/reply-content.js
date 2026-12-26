@@ -605,6 +605,84 @@
     };
   }
 
+  // Timers in a hidden tab can be as slow as one a minute, changes of the page are told at once.
+  function waitUntil(check, maxMs) {
+    return new Promise((resolve) => {
+      const finish = (value) => {
+        observer.disconnect();
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const look = () => {
+        const value = check();
+        if (value) finish(value);
+      };
+      const observer = new MutationObserver(look);
+      const timer = setTimeout(() => finish(check() || null), maxMs);
+      observer.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['aria-label', 'class', 'title'],
+      });
+      look();
+    });
+  }
+
+  // Instagram has no command for it: a chat is read by opening it while the tab is looked at, which
+  // background.js makes the page believe. The reason says in the log which step did it.
+  async function markInstagramRead(requestId, senderName, threadId) {
+    if (typeof window.__windaiIgSidebarRows !== 'function') {
+      chrome.runtime.sendMessage({ type: 'insta-load-reader' }, () => void chrome.runtime.lastError);
+    }
+    const { set: names } = buildTargetCandidates(senderName);
+    const isOpen = () => Boolean(threadId && window.location.pathname.includes(`/direct/t/${threadId}`));
+    const findRow = () => {
+      const rows = window.__windaiIgSidebarRows?.() || [];
+      const byId = threadId ? rows.filter((r) => r.threadId === threadId) : [];
+      // The list can show a nickname; the open chat's header shows the same one.
+      const nickname = isOpen() ? normName(window.__windaiIgOpenChatName?.() || '') : '';
+      const hits =
+        byId.length > 0
+          ? byId
+          : rows.filter((r) => names.has(normName(r.senderName)) || (nickname && normName(r.senderName) === nickname));
+      return hits.length === 1 ? hits[0] : null;
+    };
+    const isRead = () => {
+      const now = findRow();
+      return now && !now.isUnread;
+    };
+    const run = async () => {
+      const row = await waitUntil(findRow, 2500);
+      if (!row) return { ok: false, reason: 'chat-not-found' };
+      if (!row.isUnread) return { ok: true, reason: 'already-read' };
+      // The row can be a wrapper that ignores clicks. One on the name reaches whatever around it listens.
+      const name = Array.from(row.rowEl.querySelectorAll('span, div'))
+        .reverse()
+        .find((el) => normName(el.textContent) === normName(row.senderName));
+      const pathBefore = window.location.pathname;
+      dispatchSingleClickSequence(name || row.rowEl);
+      if (await waitUntil(isRead, 2500)) return { ok: true, reason: 'opened' };
+      const opened =
+        isOpen() ||
+        window.location.pathname !== pathBefore ||
+        normName(window.__windaiIgOpenChatName?.() || '') === normName(row.senderName);
+      if (!opened) return { ok: false, reason: 'chat-did-not-open' };
+      const composer = document.querySelector('div[role="textbox"][contenteditable="true"]');
+      if (composer) {
+        // focus() alone tells the page nothing while the window is not in front.
+        dispatchSingleClickSequence(composer);
+        composer.dispatchEvent(new FocusEvent('focus'));
+        composer.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        if (await waitUntil(isRead, 2000)) return { ok: true, reason: 'text-field' };
+      }
+      return { ok: false, reason: 'still-unread', error: `field=${Boolean(composer)}` };
+    };
+    const res = await run();
+    emitReplyDebug(`req=${requestId} plat=instagram mark-read ok=${res.ok} reason=${res.reason} ${res.error || ''}`);
+    return res;
+  }
+
   async function executeTelegramReply(requestId, senderName, text) {
     const { cleaned, set: targetSet } = buildTargetCandidates(senderName);
     const readTgHeaderCandidates = () =>
@@ -682,7 +760,9 @@
     void (async () => {
       try {
         let res;
-        if (platform === 'whatsapp') {
+        if (msg.markRead === true) {
+          res = await markInstagramRead(requestId, senderName, threadId);
+        } else if (platform === 'whatsapp') {
           res = await executeWhatsAppReply(requestId, senderName, text, tag);
         } else if (platform === 'instagram') {
           res = await executeInstagramReply(requestId, senderName, text, threadId);

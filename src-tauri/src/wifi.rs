@@ -501,7 +501,7 @@ impl Drop for Panel {
     }
 }
 
-unsafe fn class_of(window: HWND) -> String {
+pub unsafe fn class_of(window: HWND) -> String {
     let mut name = [0u16; 64];
     let length = GetClassNameW(window, &mut name);
     String::from_utf16_lossy(&name[..length.max(0) as usize])

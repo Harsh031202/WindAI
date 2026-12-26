@@ -1,3 +1,5 @@
+importScripts('mail-finder.js');
+
 const BRIDGE_URL = 'ws://127.0.0.1:48923';
 const POLL_INTERVAL_MS = 500;
 const RECENT_COMPLETE_WINDOW_MS = 10 * 60 * 1000;
@@ -889,6 +891,21 @@ function matchFromLightspeedRecentMsgs(bodyHint, launchUrlHint) {
   return null;
 }
 
+// When this message was sent, or null. Chrome can deliver its notification minutes later.
+function instaSentAt(body, found) {
+  const norm = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const text = norm(body);
+  if (!text || !found?.senderName) return null;
+  // The newest one with these words, so that a new "ok" is never taken for an old one.
+  for (let i = globalInstaRecentMsgs.length - 1; i >= 0; i -= 1) {
+    const m = globalInstaRecentMsgs[i];
+    if (norm(m.text) !== text) continue;
+    const from = resolveGlobalInstaContactAndThread(m.threadId, m.senderId, m.senderName, m.avatarUrl);
+    if (m.threadId === found.threadId || norm(from?.senderName) === norm(found.senderName)) return m.timestamp;
+  }
+  return null;
+}
+
 function matchFromGlobalInstaCache(bodyHint, launchUrlHint) {
   return matchFromLightspeedRecentMsgs(bodyHint, launchUrlHint);
 }
@@ -1629,6 +1646,7 @@ function handleEnrichInstagramNotif(cmd) {
           avatarDataUrl: res?.avatarDataUrl || null,
           threadId: res?.threadId || null,
           realBody: res?.realBody || null,
+          sentAt: instaSentAt(body, res),
           tabId: typeof res?.tabId === 'number' ? res.tabId : null,
           ok: Boolean(res?.ok),
           statusCode: Number(res?.statusCode) || 0,
@@ -2700,17 +2718,119 @@ function waitForMessagingShellReady(tabId, platform, timeoutMs = 8000) {
   });
 }
 
+/** Lets the page take its background tab for the one in front, as if the user had switched to it. */
+async function setLookedAt(tabId, on) {
+  await chrome.scripting
+    .executeScript({
+      target: { tabId },
+      world: 'MAIN',
+      args: [on],
+      func: (looked) => {
+        const now = { hidden: false, visibilityState: 'visible', hasFocus: () => true };
+        for (const [name, value] of Object.entries(now)) {
+          if (looked) Object.defineProperty(document, name, { value, configurable: true });
+          else delete document[name];
+        }
+        document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+        window.dispatchEvent(new Event(document.hasFocus() ? 'focus' : 'blur'));
+      },
+    })
+    .catch(() => {});
+}
+
+/** Shows the tab for a moment, unless the user would see it happen or it is in front already. */
+async function withTabShown(tab, run) {
+  try {
+    const win = await chrome.windows.get(tab.windowId);
+    const [front] = await chrome.tabs.query({ active: true, windowId: tab.windowId });
+    if (win.focused || win.state === 'minimized' || !front || front.id === tab.id) {
+      sendWsDebugLog(
+        'log-reply-debug',
+        `tab not shown: chromeInUse=${win.focused} window=${win.state} inFront=${front?.id === tab.id}`,
+      );
+      return null;
+    }
+    await chrome.tabs.update(tab.id, { active: true });
+    try {
+      return await run();
+    } finally {
+      // Not when the user went to another tab meanwhile.
+      if ((await chrome.tabs.get(tab.id)).active) await chrome.tabs.update(front.id, { active: true });
+    }
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs in the WhatsApp page. Its own menu puts "Mark as read" off until somebody looks at the tab
+ * (afterAvailable), so the function behind it is called without that wait.
+ */
+async function markWhatsAppReadInPage(senderName) {
+  const tidy = (s) =>
+    String(s || '')
+      .replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  const name = tidy(senderName).replace(/ \(\d+ messages?\)$/, '');
+  const at = name.indexOf(' @ ');
+  const colon = name.indexOf(':');
+  // "Sender @ Group" and "Group: Sender" are the group, never the sender's own chat.
+  const names = [name, at > 0 ? name.slice(at + 3) : colon > 0 ? name.slice(0, colon) : name];
+  try {
+    const chats = window
+      .require('WAWebCollections')
+      .Chat.getModelsArray()
+      .filter((c) => names.includes(tidy(c.formattedTitle)));
+    if (chats.length === 0) return { ok: false, reason: 'chat-not-found' };
+    const unread = chats.filter((c) => c.unreadCount !== 0);
+    if (unread.length === 0) return { ok: true, reason: 'already-read' };
+    if (unread.length > 1) return { ok: false, reason: 'two-chats-with-this-name' };
+    const [chat] = unread;
+    const sending = window
+      .require('WAWebUpdateUnreadChatAction')
+      .sendSeen({ chat, threadId: undefined, afterAvailable: false });
+    let error = '';
+    Promise.resolve(sending).catch((err) => {
+      error = String(err?.message || err).slice(0, 120);
+    });
+    for (let i = 0; i < 16 && chat.unreadCount !== 0 && !error; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    if (chat.unreadCount === 0) return { ok: true, reason: 'sent' };
+    return { ok: false, reason: error ? `page-error ${error}` : 'still-unread' };
+  } catch (err) {
+    return { ok: false, reason: `page-error ${String(err?.message || err).slice(0, 120)}` };
+  }
+}
+
+async function markWhatsAppRead(tabId, senderName) {
+  try {
+    const [done] = await chrome.scripting.executeScript({
+      target: { tabId },
+      world: 'MAIN',
+      func: markWhatsAppReadInPage,
+      args: [senderName],
+    });
+    return done?.result || { ok: false, reason: 'no-answer' };
+  } catch (err) {
+    return { ok: false, reason: 'send-error', error: String(err?.message || err) };
+  }
+}
+
 function handleWebQuickReply(cmd) {
   const requestId = typeof cmd.requestId === 'string' ? cmd.requestId : '';
   const platform = typeof cmd.platform === 'string' ? cmd.platform : '';
   const senderName = typeof cmd.senderName === 'string' ? cmd.senderName : '';
   const origin = typeof cmd.origin === 'string' ? cmd.origin : '';
   const text = typeof cmd.text === 'string' ? cmd.text.trim() : '';
+  const markRead = cmd.markRead === true;
   const threadId = typeof cmd.threadId === 'string' ? cmd.threadId.trim() : '';
   const tag = typeof cmd.tag === 'string' ? cmd.tag.trim() : '';
   const tabId = typeof cmd.tabId === 'number' && Number.isFinite(cmd.tabId) ? cmd.tabId : null;
 
-  if (!requestId || !text || !platform) {
+  if (!requestId || (!text && !markRead) || !platform) {
     if (requestId) sendQuickReplyResult(requestId, { ok: false, error: 'Invalid reply request' });
     return;
   }
@@ -2729,8 +2849,7 @@ function handleWebQuickReply(cmd) {
       return;
     }
 
-    // For Instagram with a resolved threadId, navigate directly to /direct/t/<threadId>/ if not already there
-    if (platform === 'instagram' && threadId && !(tab.url || '').includes(`/direct/t/${threadId}`)) {
+    const openInstagramThread = async () => {
       try {
         await new Promise((resolve) => {
           chrome.tabs.update(tab.id, { url: `https://www.instagram.com/direct/t/${threadId}/` }, () => resolve());
@@ -2740,6 +2859,16 @@ function handleWebQuickReply(cmd) {
       } catch {
         // continue into standard verification gate
       }
+    };
+    const readInstagram = markRead && platform === 'instagram';
+    const canOpenThread =
+      platform === 'instagram' && Boolean(threadId) && !(tab.url || '').includes(`/direct/t/${threadId}`);
+    // To be marked as read, a chat has to be opened from the list while the tab counts as looked at.
+    const listIsOpen = readInstagram && !tab.discarded && (tab.url || '').includes('instagram.com/direct');
+
+    // For Instagram with a resolved threadId, navigate directly to /direct/t/<threadId>/ if not already there
+    if (canOpenThread && !listIsOpen) {
+      await openInstagramThread();
     } else {
       // Auto-wake discarded / sleeping messaging tabs WITHOUT stealing desktop window focus
       const alive = !tab.discarded && (await pingTabAlive(tab.id));
@@ -2765,12 +2894,17 @@ function handleWebQuickReply(cmd) {
       platform,
       senderName,
       text,
+      markRead,
       threadId,
       tag,
     };
 
     sendWsDebugLog('log-reply-debug', `req=${requestId} plat=${platform} tab=${tab.id} dispatch=sendMessage`);
-    let res = await sendReplyMessageToTab(tab.id, msgPayload, 10_000);
+    if (readInstagram) await setLookedAt(tab.id, true);
+    let res =
+      markRead && platform === 'whatsapp'
+        ? await markWhatsAppRead(tab.id, senderName)
+        : await sendReplyMessageToTab(tab.id, msgPayload, 10_000);
     if (res && res.needsInject) {
       try {
         await new Promise((resolve) => {
@@ -2786,6 +2920,18 @@ function handleWebQuickReply(cmd) {
       } catch (err) {
         res = { ok: false, error: String(err?.message || err || 'inject-failed') };
       }
+    }
+    if (readInstagram) {
+      if (['chat-not-found', 'chat-did-not-open'].includes(res?.reason) && canOpenThread && listIsOpen) {
+        await openInstagramThread();
+        await setLookedAt(tab.id, true);
+        res = await sendReplyMessageToTab(tab.id, { ...msgPayload, requestId: `${requestId}:open` }, 10_000);
+      }
+      if (['still-unread', 'chat-did-not-open'].includes(res?.reason)) {
+        const again = { ...msgPayload, requestId: `${requestId}:shown` };
+        res = (await withTabShown(tab, () => sendReplyMessageToTab(tab.id, again, 10_000))) || res;
+      }
+      await setLookedAt(tab.id, false);
     }
 
     sendWsDebugLog(
@@ -3544,6 +3690,54 @@ function persistGmailAtomSeenIds() {
   }
 }
 
+const GMAIL_KEY_STORE = 'gmailPageKeysV1';
+const GMAIL_READ_MAX_MS = 5000;
+
+/** Gmail's print page of one email. Looking at it leaves the email unread. */
+async function fetchGmailMessage(accountIndex, accountEmail, messageId, subject) {
+  const base = `https://mail.google.com/mail/u/${accountIndex}/`;
+  const get = async (url) => {
+    const res = await fetch(url, { credentials: 'include', cache: 'no-store' });
+    return res.ok ? res.text() : '';
+  };
+  const keys = (await chrome.storage.local.get(GMAIL_KEY_STORE))[GMAIL_KEY_STORE] || {};
+  const known = keys[accountEmail];
+  for (const key of known ? [known, ''] : ['']) {
+    // Gmail puts the account's key into its own page; that page is large, so the key is kept.
+    const ik = key || /GM_ID_KEY\s*=\s*["']([0-9a-f]{6,16})["']|["']ik["']\s*[:,]\s*["']([0-9a-f]{6,16})["']/.exec(await get(base))?.slice(1).find(Boolean);
+    if (!ik) return '';
+    const id = BigInt(`0x${messageId}`).toString();
+    const html = await get(`${base}?ui=2&ik=${ik}&view=pt&search=all&permmsgid=msg-f:${id}`);
+    const flat = (s) => s.replace(/\s+/g, ' ');
+    if (html && (!subject || flat(decodeHtml(html)).includes(flat(subject)))) {
+      if (ik !== known) {
+        await chrome.storage.local.set({ [GMAIL_KEY_STORE]: { ...keys, [accountEmail]: ik } });
+      }
+      return html;
+    }
+  }
+  return '';
+}
+
+/** The code and the link in a new email. Its text goes no further than this. */
+async function readGmailMessage(entry, accountIndex, accountEmail, messageId) {
+  let html = '';
+  if (messageId) {
+    html = await Promise.race([
+      fetchGmailMessage(accountIndex, accountEmail, messageId, entry.emailSubject).catch(() => ''),
+      new Promise((resolve) => setTimeout(() => resolve(''), GMAIL_READ_MAX_MS)),
+    ]);
+  }
+  const preview = [entry.emailSubject, entry.emailSnippet].filter(Boolean).join('\n');
+  const mailCode = findCode(html ? htmlToText(html) : preview);
+  const mailLink = findLink(html);
+  sendWsDebugLog(
+    'log-notif-debug',
+    `gmail-read full=${Boolean(html)} code=${Boolean(mailCode)} link=${Boolean(mailLink)}`,
+  );
+  return { mailCode, mailLink };
+}
+
 async function pollGmailAtomFeeds() {
   if (gmailAtomPolling) return;
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
@@ -3612,8 +3806,14 @@ async function pollGmailAtomFeeds() {
             senderIconDataUrl = hit.dataUrl;
           }
         }
+        const msgIdMatch = entry.link && entry.link.match(/message_id=([0-9a-fA-F]+)/i);
+        const found = await readGmailMessage(
+          entry,
+          accountIndex,
+          parsed.accountEmail,
+          msgIdMatch ? msgIdMatch[1] : '',
+        );
         if (ws && ws.readyState === WebSocket.OPEN) {
-          const msgIdMatch = entry.link && entry.link.match(/message_id=([0-9a-fA-F]+)/i);
           ws.send(
             JSON.stringify({
               type: 'gmail-atom-notif',
@@ -3627,6 +3827,7 @@ async function pollGmailAtomFeeds() {
               threadId: msgIdMatch ? msgIdMatch[1] : null,
               issuedAt: entry.issuedAt,
               senderIconDataUrl,
+              ...found,
             }),
           );
         }
@@ -4016,6 +4217,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const tabId = sender.tab.id;
   const frameId = typeof sender.frameId === 'number' ? sender.frameId : 0;
 
+  if (msg.type === 'insta-load-reader') {
+    chrome.scripting.executeScript({ target: { tabId }, files: ['insta-dom-reader.js'] }, () => {
+      void chrome.runtime.lastError;
+    });
+    return;
+  }
+  if (msg.type === 'chat-read' || msg.type === 'chat-unread') {
+    connectWebSocket();
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+    return;
+  }
+
   if (msg.type === 'web-notification' && msg.payload && typeof msg.payload === 'object') {
     const p = msg.payload;
     const rawOrigin =
@@ -4369,8 +4582,21 @@ chrome.runtime.onStartup.addListener(() => {
   injectAndRequestAllTabs();
 });
 
+// Tabs that were open during an install or reload keep scripts that can no longer reach the
+// extension, so their messages would get lost until the page is refreshed.
+async function reviveOpenTabs() {
+  for (const { matches, js, world } of chrome.runtime.getManifest().content_scripts) {
+    // Page-world scripts keep working, and media-content.js is put back on every connect.
+    if (world === 'MAIN' || js.includes('media-content.js')) continue;
+    for (const tab of await chrome.tabs.query({ url: matches, discarded: false })) {
+      chrome.scripting.executeScript({ target: { tabId: tab.id }, files: js }).catch(() => {});
+    }
+  }
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   ensureKeepaliveAlarm();
+  void reviveOpenTabs();
   connectWebSocket();
   void emitDownloadsSnapshot();
   injectAndRequestAllTabs();

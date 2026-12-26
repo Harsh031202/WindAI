@@ -146,6 +146,12 @@ pub struct NotificationItem {
     pub email_subject: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub email_snippet: Option<String>,
+    /// The one-time code in the email.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mail_code: Option<String>,
+    /// The page the email's main button leads to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mail_link: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub click_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -429,6 +435,10 @@ pub enum AlertPayload {
         email_subject: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         email_snippet: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        mail_code: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        mail_link: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         can_reply: Option<bool>,
         #[serde(skip_serializing_if = "Option::is_none")]

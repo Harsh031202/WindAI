@@ -18,6 +18,7 @@ import {
   Timer,
   X,
 } from '@phosphor-icons/react';
+import { notifButtons } from '@renderer/utils/notifButtons';
 import { useResolvedThumbnail } from '@renderer/utils/softBackdrop';
 import { formatSpeedBps } from '@renderer/utils/time';
 import type {
@@ -30,6 +31,7 @@ import { AgentLogo } from './AgentLogo';
 import { AudioWaveform } from './AudioWaveform';
 import { InlineReplyComposer } from './InlineReplyComposer';
 import { MediaSourceBadge } from './MediaSourceBadge';
+import { NotifButtons } from './NotifButtons';
 
 interface GlimpseViewProps {
   event: GlimpseEvent;
@@ -544,6 +546,7 @@ export function GlimpseView({
       event.notificationId &&
       onReply,
   );
+  const buttons = notifButtons(isNotification ? event : {}, canShowReply);
   const isMessagingNotif =
     isNotification &&
     (Boolean(event.avatarDataUrl) ||
@@ -560,7 +563,7 @@ export function GlimpseView({
     : isCharging
       ? 'w-[190px]'
       : 'w-[320px]';
-  const radiusClass = isNotification && (replyOpen || canShowReply) ? 'rounded-[26px]' : 'rounded-full';
+  const radiusClass = isNotification && (replyOpen || buttons.any) ? 'rounded-[26px]' : 'rounded-full';
 
   return (
     <motion.div
@@ -589,7 +592,7 @@ export function GlimpseView({
           animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
           exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94 }}
           transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-          className={`flex w-full min-w-0 ${isNotification ? 'long:gap-2.5' : ''} ${isCharging ? 'justify-center gap-[7px]' : 'gap-3'} ${canShowReply ? 'items-start' : 'items-center'}`}
+          className={`flex w-full min-w-0 ${isNotification ? 'long:gap-2.5' : ''} ${isCharging ? 'justify-center gap-[7px]' : 'gap-3'} ${buttons.any ? 'items-start long:items-center' : 'items-center'}`}
         >
           {isCharging ? (
             <Lightning size={14} weight="fill" color="#30D158" aria-hidden="true" className="shrink-0" />
@@ -611,7 +614,9 @@ export function GlimpseView({
                     <p className="m-0 truncate long:max-w-[40%] long:shrink-0 text-[13.5px] font-bold leading-tight tracking-[-0.01em] text-white">
                       {gmailSender}
                     </p>
-                    <span className="shrink-0 text-[11px] font-medium leading-none text-white/40 long:order-last long:ml-auto">
+                    <span
+                      className={`shrink-0 text-[11px] font-medium leading-none text-white/40 long:order-last long:ml-auto ${buttons.code && buttons.site ? 'long:hidden' : ''}`}
+                    >
                       Now
                     </span>
                   </div>
@@ -661,7 +666,7 @@ export function GlimpseView({
                     )}
                   </div>
                   <div
-                    className={`flex shrink-0 items-center gap-2 ${canShowReply ? 'pt-0.5 long:pt-0' : 'self-center'}`}
+                    className={`flex shrink-0 items-center gap-2 ${buttons.any ? 'pt-0.5 long:pt-0' : 'self-center'}`}
                   >
                     {showRightThumb && thumbDataUrl && (
                       <img
@@ -680,19 +685,6 @@ export function GlimpseView({
                     </span>
                   </div>
                 </div>
-                {canShowReply && !replyOpen && (
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.94 }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setReplyExpanded(true);
-                    }}
-                    className="mt-2 inline-flex long:-mr-1.5 long:mt-0 long:h-7 long:shrink-0 cursor-pointer items-center rounded-full border border-white/30 bg-white/[0.03] px-3.5 py-1 text-[12px] font-medium leading-none text-white/92 transition-colors hover:border-white/55 hover:bg-white/[0.09]"
-                  >
-                    Reply
-                  </motion.button>
-                )}
               </>
             ) : isCharging ? (
               <p className="tabular-nums-tight m-0 whitespace-nowrap text-[13px] font-semibold text-white/95">
@@ -712,6 +704,16 @@ export function GlimpseView({
                   </p>
                 ) : null}
               </>
+            )}
+            {buttons.any && !replyOpen && event.notificationId && (
+              <NotifButtons
+                key={event.id}
+                id={event.notificationId}
+                buttons={buttons}
+                onReply={() => setReplyExpanded(true)}
+                onDone={onReplySent}
+                className="long:-mr-1.5"
+              />
             )}
           </div>
 

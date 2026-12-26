@@ -1,6 +1,8 @@
 # Changelog
 
-## Not released yet
+## WindAI 1.2.1 (26 December 2026)
+
+Pick the size and shape of the island, keep it quiet in fullscreen or while you chat on your phone, and deal with messages and emails right from the pop-up.
 
 ### New
 
@@ -12,9 +14,29 @@
 - Settings opens on the left of the screen, with the open island beside it. Every change to its look shows there right away: a new size grows and shrinks smoothly, everything else fades over. Music settings play a silent example song when no music is on.
 - Nothing is kept until you press Save. When you close Settings, the island comes back in from the top.
 
+**No interruptions in fullscreen**
+- A switch in Settings, Notifications for games and movies. While something fills the screen, the small pill hides, nothing pops up and no sound plays.
+- Messages wait in the Inbox, and a reminder that came due shows as soon as you leave fullscreen. The keyboard shortcut still opens the island.
+
+**Quiet while you chat on your phone**
+- A switch in Settings, Notifications for WhatsApp and Instagram. When you read a chat on your phone, its pop-up goes away, and what you go on reading there no longer pops up. A message you leave unread still shows after 10 seconds, so nothing gets lost. Everyone else pops up at once.
+- WhatsApp or Instagram has to be open in a Chrome tab.
+
+**Buttons on messages and emails**
+- **Mark as read** next to Reply, for WhatsApp and Instagram. The other person sees it as read, as if you had opened the chat. On Instagram this opens the chat in your Instagram tab, so it can take a few seconds.
+- An email with a one-time code gets a button that copies it, with the code on it. IDs, order numbers and amounts are left alone, and the code is not kept in the Clipboard tab.
+- An email that asks you to verify, confirm, reset or sign in gets a button that opens that page, with the real site on it.
+- For this, the extension reads new emails inside Chrome. They stay unread, and of their full text only the code and the link reach WindAI. Codes and links are found in English emails for now.
+
 ### Changed
 
 - When you close Settings with unsaved changes, Cancel now takes you back to them. **Don't save** closes Settings without keeping them.
+- Reloading the Chrome extension no longer silences WhatsApp and other pages that are already open until they are refreshed.
+
+### Updating
+
+- WindAI 1.0 and newer find this update by themselves, or use Settings → General → Check for updates. Your name, tasks and settings are kept.
+- **Reload the Chrome extension once afterwards:** open `chrome://extensions` and press the reload arrow on WindAI Dynamic Island Bridge. Without it, the new message and email buttons and the quiet while you chat on your phone do not work.
 
 ## WindAI 1.2 (25 December 2026)
 

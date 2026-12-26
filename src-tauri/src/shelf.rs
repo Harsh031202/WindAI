@@ -1236,6 +1236,22 @@ pub fn copy_shelf_item(
         .is_some_and(|formats| to_clipboard(owner, &formats))
 }
 
+/// Copies a one-time code: neither the Clipboard tab nor the clipboard history of Windows keeps it.
+pub fn copy_private_text(owner: isize, text: &str) -> bool {
+    let Some(mut formats) = clipboard_formats(&ShelfItem { text: text.to_string(), ..ShelfItem::new(Kind::Text) })
+    else {
+        return false;
+    };
+    for name in [
+        w!("ExcludeClipboardContentFromMonitorProcessing"),
+        w!("CanIncludeInClipboardHistory"),
+        w!("CanUploadToCloudClipboard"),
+    ] {
+        formats.push((format_named(name) as u32, 0u32.to_le_bytes().to_vec()));
+    }
+    to_clipboard(owner, &formats)
+}
+
 /// Puts a file on the Windows clipboard, to paste it anywhere.
 #[tauri::command(async)]
 pub fn copy_file(state: State<'_, crate::AppState>, path: String) -> bool {

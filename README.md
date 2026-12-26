@@ -27,7 +27,7 @@ When it is closed, it shrinks to a small pill:
 
 ### Notifications you can answer
 
-New messages slide out of the pill. Reply to WhatsApp, Instagram and Telegram chats from Chrome without opening the tab, and find everything you missed in the Inbox.
+New messages slide out of the pill. Reply to WhatsApp, Instagram and Telegram chats from Chrome without opening the tab, mark them as read (WhatsApp and Instagram), copy the code from an email with one click, and find everything you missed in the Inbox.
 
 <img src="docs/images/notification.png" width="640" alt="A message from Mia with a Reply button">
 
@@ -102,6 +102,7 @@ WindAI looks for new releases by itself and tells you when one is ready. Install
 WindAI has no account, no ads and no analytics. Your tasks, clipboard, settings and notifications stay on your PC. Tasks, the clipboard and settings are saved in `%APPDATA%\WindAI`. The clipboard keeps what you copy, drop or type there. It leaves out whatever a password manager or browser marks as private.
 
 - The Chrome extension can read the pages you visit, because it has to find media and messages. It sends what it finds only to WindAI on the same PC (`127.0.0.1`).
+- When a new Gmail message arrives, the extension reads it inside Chrome to find a one-time code or a sign-in link. It stays unread, and only its sender, subject, preview, code and link reach WindAI.
 - Search keeps the names of your files in memory only, and reads a file only to show you its preview. Neither leaves your PC.
 - WindAI goes online to check GitHub for updates and to load website icons and cover art. Icons can come from the website itself, Google or DuckDuckGo, so those services see which site an icon is for.
 - When you open the Media tab while a music service plays, WindAI looks up the lyrics at [LRCLIB](https://lrclib.net). It sends the song's title, artist and length, nothing else. You can turn this off under **Settings → Music**.

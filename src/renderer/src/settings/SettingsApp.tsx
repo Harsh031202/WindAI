@@ -48,6 +48,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   hoverPeekEnabled: true,
   glimpseDurationPreset: 'default',
   windaiOnlyNotifications: true,
+  quietInFullscreen: false,
+  quietPhoneChats: false,
   inlineRepliesEnabled: true,
   interactiveExtraHold: true,
   collapseOnOutsideClick: true,
@@ -1181,6 +1183,16 @@ export function SettingsApp() {
                           'windaiOnlyNotifications',
                           'Only in WindAI',
                           "Hides Windows' own banners while WindAI runs",
+                        )}
+                        {toggle(
+                          'quietInFullscreen',
+                          'No interruptions in fullscreen',
+                          'For games and movies: the pill hides, and messages wait in the Inbox',
+                        )}
+                        {toggle(
+                          'quietPhoneChats',
+                          'Quiet while I chat on my phone',
+                          'WhatsApp and Instagram, when open in Chrome: messages you read there do not pop up. What you leave unread shows after 10 seconds',
                         )}
                       </Group>
 

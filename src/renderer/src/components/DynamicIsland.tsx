@@ -39,6 +39,7 @@ import { useMediaStore } from '@renderer/store/mediaStore';
 import { CHARGE_PILL, chargingGlimpse } from '@renderer/utils/charging';
 import { playChime } from '@renderer/utils/chime';
 import { newestOnly } from '@renderer/utils/newestOnly';
+import { notifButtons } from '@renderer/utils/notifButtons';
 import { playPixelRipple } from '@renderer/utils/pixelRipple';
 import { ShellSpring, type ShellKey } from '@renderer/utils/shellSpring';
 import { PAGE_WIDTH, resizeTrial, toPage, toWindow, trial } from '@renderer/utils/page';
@@ -67,9 +68,11 @@ import {
   isWelcomePending,
   logPerfMetric,
   onFocusOver,
+  onFullscreenQuiet,
   onIslandHoverState,
   onIslandOutsideClick,
   onNotificationEnriched,
+  onReadElsewhere,
   onPreviewGreeting,
   onSettingsPreview,
   onSettingsUpdated,
@@ -143,6 +146,8 @@ const MEDIA_GLIMPSE_DEBOUNCE_MS = 450;
 const TAB_MS = 350;
 const FADE_OUT_MS = 200;
 const FADE_IN_MS = 400;
+/** Long enough for a panel that was opened over a game to shrink before the pill goes. */
+const HUSH_MS = 400;
 const SAMPLE_POPUP_MS = 2600;
 const THUMP_STRENGTH = { soft: 0.55, normal: 1, strong: 1.5 };
 const TOP_WAKE_MAX_Y = 6;
@@ -278,6 +283,8 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   hoverPeekEnabled: true,
   glimpseDurationPreset: 'default',
   windaiOnlyNotifications: true,
+  quietInFullscreen: false,
+  quietPhoneChats: false,
   inlineRepliesEnabled: true,
   interactiveExtraHold: true,
   collapseOnOutsideClick: true,
@@ -431,6 +438,9 @@ export function DynamicIsland() {
   const greetingEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isSleepingRef = useRef(false);
+  /** Something is in fullscreen and wants no interruptions: the pill is gone and nothing pops up. */
+  const [hushed, setHushed] = useState(false);
+  const hushedRef = useRef(false);
   const prevViewModeRef = useRef<IslandViewMode>('idle');
 
   const mediaInitializedRef = useRef(false);
@@ -612,7 +622,7 @@ export function DynamicIsland() {
 
   const triggerGlimpse = useCallback(
     (event: GlimpseEvent) => {
-      if (isFocusing(useFocusStore.getState())) return;
+      if (hushedRef.current || isFocusing(useFocusStore.getState())) return;
       if (expandedRef.current || alertActiveRef.current) return;
       if (welcomeRef.current || greetingTextRef.current !== null) {
         // Protect cold-launch greeting: never interrupt; queue for direct post-greeting morph.
@@ -1000,6 +1010,13 @@ export function DynamicIsland() {
         useActivityStore.getState().recordActivity({ tab: 'tasks' });
       }
       if (isFocusing(useFocusStore.getState())) return;
+      if (hushedRef.current) {
+        // What the user asked to be reminded of comes afterwards, the rest is in its tab.
+        if (alert.kind === 'reminder') {
+          useGlimpseStore.getState().queuePostGreetingEvent({ kind: 'alert', alert });
+        }
+        return;
+      }
       wakeFromSleep();
       if (expandedRef.current) return;
 
@@ -1038,13 +1055,14 @@ export function DynamicIsland() {
           senderIconDataUrl: alert.senderIconDataUrl ?? null,
           emailSubject: alert.emailSubject ?? null,
           emailSnippet: alert.emailSnippet ?? null,
+          mailCode: alert.mailCode,
+          mailLink: alert.mailLink,
           canReply: alert.canReply,
           replyMeta: alert.replyMeta,
           accentColor,
           targetTab: 'inbox',
           durationMs:
-            alert.canReply &&
-            appSettingsRef.current.inlineRepliesEnabled &&
+            notifButtons(alert, appSettingsRef.current.inlineRepliesEnabled).any &&
             appSettingsRef.current.interactiveExtraHold
               ? NOTIFICATION_GLIMPSE_MS + NOTIFICATION_INTERACTIVE_BONUS_MS
               : NOTIFICATION_GLIMPSE_MS,
@@ -1429,23 +1447,25 @@ export function DynamicIsland() {
           activeGlimpse?.kind === 'power_ac' ? [CHARGE_PILL.w, CHARGE_PILL.h] : [320, 48];
         return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h, r: h / 2 };
       }
-      const canReply = Boolean(activeGlimpse?.canReply && appSettings.inlineRepliesEnabled);
+      const hasButtons = notifButtons(activeGlimpse, appSettings.inlineRepliesEnabled).any;
       const subLen = (activeGlimpse?.subtitle || '').trim().length;
       const hasThumb = Boolean(activeGlimpse?.imageDataUrl || activeGlimpse?.thumbnailUrl);
       // Wide capsule for clean breathing room on non-interactive app glimpses (e.g., Snipping Tool)
-      const w = isReplyingInGlimpse || canReply ? 376 : hasThumb ? 416 : subLen > 42 ? 424 : 388;
+      const w = isReplyingInGlimpse || hasButtons ? 376 : hasThumb ? 416 : subLen > 42 ? 424 : 388;
       const approxCharsPerLine = hasThumb ? 38 : 44;
-      const isTwoLines = subLen > approxCharsPerLine;
+      const isTwoLines =
+        subLen > approxCharsPerLine ||
+        (hasButtons && Boolean(activeGlimpse.emailSubject && activeGlimpse.emailSnippet));
       const h = isReplyingInGlimpse
         ? 142
-        : canReply
+        : hasButtons
           ? isTwoLines
             ? 106
             : 90
           : isTwoLines
             ? 70
             : 56;
-      const r = isReplyingInGlimpse || canReply ? 26 : Math.round(h / 2);
+      const r = isReplyingInGlimpse || hasButtons ? 26 : Math.round(h / 2);
       return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h, r };
     }
     if (viewMode === 'greeting') {
@@ -1760,6 +1780,8 @@ export function DynamicIsland() {
           senderIconDataUrl: item.senderIconDataUrl ?? active.senderIconDataUrl ?? null,
           emailSubject: item.emailSubject ?? active.emailSubject ?? null,
           emailSnippet: item.emailSnippet ?? active.emailSnippet ?? null,
+          mailCode: item.mailCode,
+          mailLink: item.mailLink,
           canReply: item.canReply,
           replyMeta: item.replyMeta,
         });
@@ -1826,8 +1848,7 @@ export function DynamicIsland() {
     () =>
       onFocusOver(() => {
         useFocusStore.getState().stop();
-        playChime();
-        triggerGlimpse({
+        const event: GlimpseEvent = {
           id: `focus-over:${Date.now()}`,
           kind: 'focus_over',
           title: 'Time is up',
@@ -1835,9 +1856,42 @@ export function DynamicIsland() {
           accentColor: '#FF9F0A',
           targetTab: 'control',
           durationMs: 5000,
-        });
+        };
+        if (hushedRef.current) {
+          useGlimpseStore.getState().queuePostGreetingEvent({ kind: 'glimpse', event });
+          return;
+        }
+        playChime();
+        triggerGlimpse(event);
       }),
     [triggerGlimpse],
+  );
+
+  useEffect(
+    () =>
+      onFullscreenQuiet((quiet) => {
+        if (quiet === hushedRef.current) return;
+        hushedRef.current = quiet;
+        setHushed(quiet);
+        if (!quiet) {
+          if (!isFocusing(useFocusStore.getState())) playQueuedEvent();
+        } else if (!isReplyingRef.current) {
+          setHovered(false);
+          dismissAlert();
+          dismissGlimpse();
+        }
+      }),
+    [dismissAlert, dismissGlimpse, playQueuedEvent],
+  );
+
+  useEffect(
+    () =>
+      onReadElsewhere((ids) => {
+        const active = useGlimpseStore.getState().activeGlimpse;
+        if (active?.kind !== 'notification' || !ids.includes(active.notificationId ?? '')) return;
+        if (!isPointerInsideRef.current && !isReplyingRef.current) dismissGlimpse();
+      }),
+    [dismissGlimpse],
   );
 
   // Receive authoritative hover transitions from Rust's 60 Hz cursor poller
@@ -1879,7 +1933,9 @@ export function DynamicIsland() {
   // Smoothly auto-hide the idle island after a few seconds of inactivity
   const { idleHide } = appSettings;
   const players = musicPlayers(sessions, appSettings.breatheWithYoutube);
-  const stays = trying || idleHide === 'never' || (appSettings.stayForMusic && players.length > 0);
+  const stays =
+    trying ||
+    (!hushed && (idleHide === 'never' || (appSettings.stayForMusic && players.length > 0)));
   useEffect(() => {
     clearSleepTimer();
 
@@ -1901,12 +1957,12 @@ export function DynamicIsland() {
       setIsSleeping(true);
       window.islandAPI.setIgnoreMouseEvents(true);
       window.islandAPI.setIdleSleep(true);
-    }, Number(idleHide) * 1000);
+    }, hushed ? HUSH_MS : Number(idleHide) * 1000);
 
     return () => {
       clearSleepTimer();
     };
-  }, [clearSleepTimer, idleHide, isSleeping, stays, viewMode, wakeNonce]);
+  }, [clearSleepTimer, hushed, idleHide, isSleeping, stays, viewMode, wakeNonce]);
 
   // Pause/resume transient alert countdown on hover
   useEffect(() => {
@@ -1947,7 +2003,7 @@ export function DynamicIsland() {
         if (!dueAlertedRef.current.has(dueKey)) {
           dueAlertedRef.current.add(dueKey);
           useActivityStore.getState().recordActivity({ tab: 'tasks' });
-          if (!expandedRef.current && !isFocusing(useFocusStore.getState())) {
+          if (!expandedRef.current && !hushedRef.current && !isFocusing(useFocusStore.getState())) {
             cancelGreeting();
             wakeFromSleep();
             clearGlimpseTimer();

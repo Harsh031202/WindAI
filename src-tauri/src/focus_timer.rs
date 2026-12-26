@@ -1,17 +1,19 @@
 //! What the focus timer needs beyond the page: quiet while it runs, and an end that also comes on
 //! time while the island is hidden, when the page's own clock slows down.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::paths::now_ms;
 use crate::quick_controls::off_main;
-use crate::{tray, AppState};
+use crate::{fullscreen, tray, AppState};
 
 /// Raised by every call, so an older countdown knows it is no longer wanted.
 static RUN: AtomicU32 = AtomicU32::new(0);
+static FOCUSING: AtomicBool = AtomicBool::new(false);
 
 /// Running: quiet with an end (epoch milliseconds). Paused: quiet without one. Stopped: neither.
 #[tauri::command]
@@ -24,7 +26,9 @@ pub async fn run_focus_timer(app: AppHandle, quiet: bool, ends_at: Option<f64>) 
                 let left = ends_at - now_ms() as f64;
                 if left <= 0.0 {
                     let _ = set_quiet(&app, false).await;
-                    tray::ensure_visible_and_wake(&app);
+                    if !fullscreen::is_fullscreen_quiet() {
+                        tray::ensure_visible_and_wake(&app);
+                    }
                     let _ = app.emit("focus:over", ());
                     return;
                 }
@@ -37,14 +41,20 @@ pub async fn run_focus_timer(app: AppHandle, quiet: bool, ends_at: Option<f64>) 
 }
 
 async fn set_quiet(app: &AppHandle, quiet: bool) -> Result<(), String> {
+    FOCUSING.store(quiet, Ordering::SeqCst);
     let app = app.clone();
-    off_main(move || {
-        let state = app.state::<AppState>();
-        if state.notif_suppressor.is_quiet() != quiet {
-            state.notif_suppressor.set_quiet(quiet);
-            let hide = quiet || state.notif_suppressor.is_enabled();
-            state.chrome_bridge.broadcast_windai_status(hide);
-        }
-    })
-    .await
+    off_main(move || update_quiet(&app)).await
+}
+
+/// Quiet while the timer runs or something is in fullscreen.
+pub fn update_quiet(app: &AppHandle) {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _guard = ONE_AT_A_TIME.lock();
+    let quiet = FOCUSING.load(Ordering::SeqCst) || fullscreen::is_fullscreen_quiet();
+    let state = app.state::<AppState>();
+    if state.notif_suppressor.is_quiet() != quiet {
+        state.notif_suppressor.set_quiet(quiet);
+        let hide = quiet || state.notif_suppressor.is_enabled();
+        state.chrome_bridge.broadcast_windai_status(hide);
+    }
 }

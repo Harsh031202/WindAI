@@ -249,6 +249,19 @@ impl ChromeBridge {
         meta: &NotificationReplyMeta,
         text: &str,
     ) -> NotificationReplyResult {
+        self.send_to_chat(meta, json!({ "text": text })).await
+    }
+
+    /// An extension from before this existed refuses it, because the text is missing.
+    pub async fn send_mark_read(&self, meta: &NotificationReplyMeta) -> NotificationReplyResult {
+        self.send_to_chat(meta, json!({ "markRead": true })).await
+    }
+
+    async fn send_to_chat(
+        &self,
+        meta: &NotificationReplyMeta,
+        action: serde_json::Value,
+    ) -> NotificationReplyResult {
         if !self.is_connected() {
             return NotificationReplyResult {
                 ok: false,
@@ -275,14 +288,14 @@ impl ChromeBridge {
             pending.insert(request_id.clone(), tx);
         }
 
-        let mut payload = json!({
-            "type": "web-quick-reply",
-            "requestId": request_id,
-            "platform": meta.platform,
-            "senderName": meta.sender_name,
-            "origin": meta.origin,
-            "text": text,
-        });
+        // Instagram may have to load the chat first.
+        let wait_ms = if action.get("markRead").is_some() { 25_000 } else { 12_000 };
+        let mut payload = action;
+        payload["type"] = json!("web-quick-reply");
+        payload["requestId"] = json!(request_id);
+        payload["platform"] = json!(meta.platform);
+        payload["senderName"] = json!(meta.sender_name);
+        payload["origin"] = json!(meta.origin);
         if let Some(tid) = meta.tab_id {
             payload["tabId"] = json!(tid);
         }
@@ -314,7 +327,7 @@ impl ChromeBridge {
             meta.platform, meta.sender_name, meta.tab_id, meta.thread_id
         ));
 
-        match tokio::time::timeout(Duration::from_millis(12000), rx).await {
+        match tokio::time::timeout(Duration::from_millis(wait_ms), rx).await {
             Ok(Ok(res)) => {
                 log_reply_debug(&format!(
                     "req={request_id} result ok={} reason={:?} err={:?}",
@@ -990,6 +1003,9 @@ impl ChromeBridge {
                     msg.get("error").and_then(|v| v.as_str()),
                 ));
             }
+            if let Some(at) = msg.get("sentAt").and_then(|v| v.as_f64()).filter(|at| *at > 0.0) {
+                crate::chat_quiet::sent(&notif_id, at as i64);
+            }
             let cb = self
                 .on_enrich_result
                 .lock()
@@ -998,6 +1014,16 @@ impl ChromeBridge {
             if let Some(handler) = cb {
                 handler(notif_id, sender_name, enriched_body, avatar_data_url, tab_id, thread_id);
             }
+            return;
+        }
+
+        if msg_type == "chat-read" {
+            crate::chat_quiet::read_elsewhere(&self.app, msg);
+            return;
+        }
+
+        if msg_type == "chat-unread" {
+            crate::chat_quiet::became_unread(&self.app, msg);
             return;
         }
 
@@ -1091,6 +1117,14 @@ impl ChromeBridge {
                 .filter(|n| n.is_finite())
                 .map(|n| n as i64)
                 .unwrap_or_else(now_ms);
+            let mail_code = msg
+                .get("mailCode")
+                .and_then(|v| v.as_str())
+                .and_then(crate::notif_actions::valid_code);
+            let mail_link = msg
+                .get("mailLink")
+                .and_then(|v| v.as_str())
+                .and_then(crate::notif_actions::valid_link);
             let sender_icon_data_url = msg
                 .get("senderIconDataUrl")
                 .and_then(|v| v.as_str())
@@ -1129,6 +1163,8 @@ impl ChromeBridge {
                 sender_icon_data_url,
                 email_subject,
                 email_snippet,
+                mail_code,
+                mail_link,
                 click_url: Some(link.clone()),
                 thread_id,
                 account_index,
@@ -1249,6 +1285,8 @@ impl ChromeBridge {
                 sender_icon_data_url,
                 email_subject,
                 email_snippet,
+                mail_code: None,
+                mail_link: None,
                 click_url: Some(launch_url.clone()),
                 thread_id,
                 account_index: Some(account_index),
@@ -1883,6 +1921,8 @@ fn sanitize_web_notification(raw: &Value) -> Option<NotificationItem> {
         sender_icon_data_url,
         email_subject,
         email_snippet,
+        mail_code: None,
+        mail_link: None,
         click_url: url.clone(),
         thread_id: thread_id.clone().or_else(|| {
             if site_category == ChromeSiteCategory::Telegram {

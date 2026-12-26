@@ -340,6 +340,17 @@ export function onFocusOver(callback: () => void): () => void {
   return subscribeVoid('focus:over', callback);
 }
 
+/** True while something is in fullscreen and the user wants no interruptions then. */
+export function onFullscreenQuiet(callback: (quiet: boolean) => void): () => void {
+  void invoke<boolean>('is_fullscreen_quiet').then(callback).catch(() => {});
+  return subscribe<boolean>('island:fullscreen', callback);
+}
+
+/** Messages (ids) that were read on the phone, so their pop-up can go. */
+export function onReadElsewhere(callback: (ids: string[]) => void): () => void {
+  return subscribe<string[]>('notifications:read-elsewhere', callback);
+}
+
 export function getPcStats(): Promise<PcStats> {
   return invoke<PcStats>('get_pc_stats');
 }
@@ -507,6 +518,9 @@ const tauriIslandAPI: IslandAPI = {
     }),
   replyToNotification: (id: string, text: string) =>
     invoke<NotificationReplyResult>('reply_to_notification', { id, text }),
+  markChatRead: (id: string) => invoke<NotificationReplyResult>('mark_chat_read', { id }),
+  copyMailCode: (id: string) => invoke<boolean>('copy_mail_code', { id }),
+  openMailLink: (id: string) => invoke<boolean>('open_mail_link', { id }),
   dismissNativeProgress: (id: string) =>
     invoke<NativeProgressItem[]>('dismiss_native_progress', { id }),
   focusWindow: (hwnd: number) => invoke<void>('focus_window', { hwnd }),

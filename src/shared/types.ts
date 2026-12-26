@@ -71,6 +71,10 @@ export interface NotificationItem {
   senderIconDataUrl?: string | null;
   emailSubject?: string | null;
   emailSnippet?: string | null;
+  /** The one-time code in the email. */
+  mailCode?: string | null;
+  /** The page the email's main button leads to. */
+  mailLink?: string | null;
   clickUrl?: string | null;
   threadId?: string | null;
   accountIndex?: number | null;
@@ -211,6 +215,8 @@ export interface GlimpseEvent {
   senderIconDataUrl?: string | null;
   emailSubject?: string | null;
   emailSnippet?: string | null;
+  mailCode?: string | null;
+  mailLink?: string | null;
   canReply?: boolean;
   replyMeta?: NotificationReplyMeta;
 }
@@ -296,6 +302,8 @@ export type AlertPayload =
       senderIconDataUrl?: string | null;
       emailSubject?: string | null;
       emailSnippet?: string | null;
+      mailCode?: string | null;
+      mailLink?: string | null;
       canReply?: boolean;
       replyMeta?: NotificationReplyMeta;
     }
@@ -448,6 +456,9 @@ export interface IslandAPI {
     },
   ) => Promise<void>;
   replyToNotification: (id: string, text: string) => Promise<NotificationReplyResult>;
+  markChatRead: (id: string) => Promise<NotificationReplyResult>;
+  copyMailCode: (id: string) => Promise<boolean>;
+  openMailLink: (id: string) => Promise<boolean>;
   dismissNativeProgress: (id: string) => Promise<NativeProgressItem[]>;
   focusWindow: (hwnd: number) => Promise<void>;
   sendMediaCommand: (command: MediaCommand) => Promise<void>;
@@ -499,6 +510,10 @@ export interface AppSettings {
   hoverPeekEnabled: boolean;
   glimpseDurationPreset: 'snappy' | 'default' | 'relaxed';
   windaiOnlyNotifications: boolean;
+  /** Nothing shows while a game, a film or anything else fills the screen. */
+  quietInFullscreen: boolean;
+  /** WhatsApp and Instagram chats that are being read on the phone do not pop up. */
+  quietPhoneChats: boolean;
   inlineRepliesEnabled: boolean;
   interactiveExtraHold: boolean;
   collapseOnOutsideClick: boolean;

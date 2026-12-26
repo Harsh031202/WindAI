@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, PhysicalPosition, PhysicalSize, WebviewWindow};
 
+use crate::fullscreen::is_fullscreen_quiet;
 use crate::shelf::{is_drag_running, DragSpotter};
 
 #[cfg(windows)]
@@ -525,7 +526,7 @@ pub fn start_cursor_hitbox_poller(
                     let mut should_wake = false;
                     if let Ok(mut s) = hitbox.lock() {
                         if s.sleeping {
-                            if in_zone && moved {
+                            if in_zone && moved && !is_fullscreen_quiet() {
                                 s.sleeping = false;
                                 s.was_in_wake_zone = false;
                                 s.last_wake_cursor = (-1, -1);

@@ -131,6 +131,8 @@ fn notification(version: &str) -> NotificationItem {
         sender_icon_data_url: None,
         email_subject: None,
         email_snippet: None,
+        mail_code: None,
+        mail_link: None,
         click_url: None,
         thread_id: None,
         account_index: None,

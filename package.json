@@ -1,6 +1,6 @@
 {
   "name": "windai-dynamic-island",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Minimal, ultra-fluid Dynamic Island desktop overlay for Windows 11",
   "main": "./out/main/index.js",
   "author": "WindAI",

@@ -1,17 +1,20 @@
 mod bluetooth;
 mod build_server;
+mod chat_quiet;
 mod chrome_bridge;
 mod claude_code;
 mod desktop_media_fallback;
 mod file_preview;
 mod file_search;
 mod focus_timer;
+mod fullscreen;
 mod glass_capture;
 mod greetings;
 mod icon_resolver;
 mod lyrics;
 mod media_hub;
 mod music_pulse;
+mod notif_actions;
 mod notif_suppressor;
 mod notif_watcher;
 mod paths;
@@ -323,6 +326,35 @@ fn notifications_are_duplicate(a: &NotificationItem, b: &NotificationItem) -> bo
     false
 }
 
+fn pop_up(app: &tauri::AppHandle, latest: NotificationItem) {
+    tray::ensure_visible_and_wake(app);
+    let _ = app.emit(
+        "island:alert",
+        AlertPayload::Notification {
+            id: format!("notif:{}", latest.id),
+            notification_id: latest.id,
+            app_name: latest.app_name,
+            title: latest.title,
+            body: latest.body,
+            timestamp: latest.timestamp,
+            is_chrome: latest.is_chrome,
+            site_domain: latest.site_domain,
+            site_category: latest.site_category,
+            thumbnail_base64: latest.thumbnail_base64,
+            image_data_url: latest.image_data_url,
+            avatar_data_url: latest.avatar_data_url,
+            app_icon_data_url: latest.app_icon_data_url,
+            sender_icon_data_url: latest.sender_icon_data_url,
+            email_subject: latest.email_subject,
+            email_snippet: latest.email_snippet,
+            mail_code: latest.mail_code,
+            mail_link: latest.mail_link,
+            can_reply: latest.can_reply,
+            reply_meta: latest.reply_meta,
+        },
+    );
+}
+
 fn merge_notification(existing: &mut NotificationItem, incoming: &NotificationItem) {
     if is_generic_app_label(&existing.app_name) && !is_generic_app_label(&incoming.app_name) {
         existing.app_name = incoming.app_name.clone();
@@ -363,6 +395,10 @@ fn merge_notification(existing: &mut NotificationItem, incoming: &NotificationIt
     }
     if existing.email_snippet.is_none() && incoming.email_snippet.is_some() {
         existing.email_snippet = incoming.email_snippet.clone();
+    }
+    if existing.mail_code.is_none() && existing.mail_link.is_none() {
+        existing.mail_code = incoming.mail_code.clone();
+        existing.mail_link = incoming.mail_link.clone();
     }
     if existing.click_url.is_none() && incoming.click_url.is_some() {
         existing.click_url = incoming.click_url.clone();
@@ -743,6 +779,7 @@ async fn activate_notification(
     let Some(item) = target_item else {
         return Ok(());
     };
+    chat_quiet::used_here(&item);
     if item.id.starts_with(updates::NOTIFICATION_ID) {
         open_settings_window(app).await;
         return Ok(());
@@ -1029,9 +1066,11 @@ async fn reply_to_notification(
                 reason: Some("not-found".to_string()),
             });
         };
-        list.iter()
-            .find(|n| n.id == id)
-            .and_then(|n| n.reply_meta.clone())
+        let item = list.iter().find(|n| n.id == id);
+        if let Some(item) = item {
+            chat_quiet::used_here(item);
+        }
+        item.and_then(|n| n.reply_meta.clone())
     };
     let Some(reply_meta) = meta else {
         return Ok(NotificationReplyResult {
@@ -1195,6 +1234,8 @@ pub fn run() {
                             notif_resolver.await_sender_icon(id, &item.app_name);
                         }
                     }
+                    // Emails that were shown before their code or link was known.
+                    let mut got_buttons: Vec<NotificationItem> = Vec::new();
                     let (all_notifs, latest_new_opt, changed) = {
                         let Ok(mut list) = notif_store.lock() else {
                             return;
@@ -1221,12 +1262,19 @@ pub fn run() {
                                 ));
                             }
                             if let Some(idx) = dup_idx {
+                                let had_buttons =
+                                    list[idx].mail_code.is_some() || list[idx].mail_link.is_some();
                                 merge_notification(&mut list[idx], &enriched);
                                 let refreshed = enrich_notification(
                                     &notif_resolver,
                                     &notif_bridge,
                                     list[idx].clone(),
                                 );
+                                if !had_buttons
+                                    && (refreshed.mail_code.is_some() || refreshed.mail_link.is_some())
+                                {
+                                    got_buttons.push(refreshed.clone());
+                                }
                                 list[idx] = refreshed;
                                 any_changed = true;
                             } else {
@@ -1245,6 +1293,9 @@ pub fn run() {
 
                     if changed {
                         let _ = notif_handle.emit("notifications:updated", &all_notifs);
+                    }
+                    for item in &got_buttons {
+                        let _ = notif_handle.emit("notification:enriched", item);
                     }
                     if let Some(latest) = latest_new_opt {
                         // Ask open WhatsApp Web / Instagram Web tabs (or IG Direct API) for real sender, avatar, and threadId.
@@ -1343,32 +1394,9 @@ pub fn run() {
                         }
 
                         if notif_handle.state::<AppState>().notif_suppressor.is_quiet() {
-                            return; // the focus timer runs: it waits in the inbox
+                            return; // the focus timer runs or a game is on: it waits in the inbox
                         }
-                        tray::ensure_visible_and_wake(&notif_handle);
-                        let _ = notif_handle.emit(
-                            "island:alert",
-                            AlertPayload::Notification {
-                                id: format!("notif:{}", latest.id),
-                                notification_id: latest.id,
-                                app_name: latest.app_name,
-                                title: latest.title,
-                                body: latest.body,
-                                timestamp: latest.timestamp,
-                                is_chrome: latest.is_chrome,
-                                site_domain: latest.site_domain,
-                                site_category: latest.site_category,
-                                thumbnail_base64: latest.thumbnail_base64,
-                                image_data_url: latest.image_data_url,
-                                avatar_data_url: latest.avatar_data_url,
-                                app_icon_data_url: latest.app_icon_data_url,
-                                sender_icon_data_url: latest.sender_icon_data_url,
-                                email_subject: latest.email_subject,
-                                email_snippet: latest.email_snippet,
-                                can_reply: latest.can_reply,
-                                reply_meta: latest.reply_meta,
-                            },
-                        );
+                        chat_quiet::show(&notif_handle, latest);
                     }
                 }),
             );
@@ -1859,6 +1887,7 @@ pub fn run() {
                 Arc::clone(&hitbox),
                 Arc::clone(&is_quitting),
             );
+            fullscreen::watch(handle.clone());
 
             icon_resolver.prewarm();
             todo_store.start_scheduler(handle.clone());
@@ -1902,6 +1931,9 @@ pub fn run() {
             mark_notifications_read,
             activate_notification,
             reply_to_notification,
+            notif_actions::mark_chat_read,
+            notif_actions::copy_mail_code,
+            notif_actions::open_mail_link,
             dismiss_native_progress,
             focus_window,
             send_media_command,
@@ -1940,6 +1972,7 @@ pub fn run() {
             bluetooth::disconnect_bluetooth,
             bluetooth::answer_bluetooth,
             focus_timer::run_focus_timer,
+            fullscreen::is_fullscreen_quiet,
             pc_stats::get_pc_stats,
             pc_stats::get_battery,
             screen_ripple::play_screen_ripple,

@@ -500,6 +500,9 @@
     return rows;
   }
 
+  window.__windaiIgSidebarRows = collectSidebarRows; // for read-watch.js
+  window.__windaiIgOpenChatName = () => readActiveChatHeader('')?.senderName || ''; // for reply-content.js
+
   function persistSeenContacts(rows, headerInfo) {
     try {
       if (!chrome?.storage?.local) return;

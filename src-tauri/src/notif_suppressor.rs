@@ -67,7 +67,7 @@ struct PersistedNotifState {
 pub struct NotifSuppressor {
     /// "Only in WindAI", the user's own choice.
     enabled: AtomicBool,
-    /// The focus timer runs. Never saved, so after a crash the next start puts everything back.
+    /// The focus timer runs or something is in fullscreen. Never saved, so after a crash the next start puts everything back.
     quiet: AtomicBool,
     /// Banners are off for one of these two reasons.
     hiding: Arc<AtomicBool>,
@@ -143,7 +143,7 @@ impl NotifSuppressor {
         enabled
     }
 
-    /// Hides every banner while the focus timer runs, whatever the user's own choice is.
+    /// Hides every banner while it has to be quiet, whatever the user's own choice is.
     pub fn set_quiet(&self, quiet: bool) {
         let Ok(_guard) = self.lock.lock() else {
             return;

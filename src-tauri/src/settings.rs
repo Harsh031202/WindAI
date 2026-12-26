@@ -49,6 +49,8 @@ pub struct AppSettings {
     pub hover_peek_enabled: bool,
     pub glimpse_duration_preset: String, // "snappy" | "default" | "relaxed"
     pub windai_only_notifications: bool,
+    pub quiet_in_fullscreen: bool,
+    pub quiet_phone_chats: bool,
     pub inline_replies_enabled: bool,
     pub interactive_extra_hold: bool,
     pub collapse_on_outside_click: bool,
@@ -115,6 +117,8 @@ impl Default for AppSettings {
             hover_peek_enabled: true,
             glimpse_duration_preset: "default".to_string(),
             windai_only_notifications: true,
+            quiet_in_fullscreen: false,
+            quiet_phone_chats: false,
             inline_replies_enabled: true,
             interactive_extra_hold: true,
             collapse_on_outside_click: true,
