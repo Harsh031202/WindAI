@@ -34,6 +34,7 @@ import {
 } from '@phosphor-icons/react';
 import { AnimatePresence, motion } from 'motion/react';
 import { newestOnly } from '@renderer/utils/newestOnly';
+import { trial } from '@renderer/utils/page';
 import type {
   AppSettings,
   BigTile,
@@ -136,9 +137,10 @@ function rectIn(panel: HTMLElement, el: HTMLElement): Rect {
   const from = panel.getBoundingClientRect();
   const now = el.getBoundingClientRect();
   const { offsetWidth: width, offsetHeight: height } = el;
+  const size = trial.get();
   return {
-    left: now.left + (now.width - width) / 2 - from.left,
-    top: now.top + (now.height - height) / 2 - from.top,
+    left: (now.left + now.width / 2 - from.left) / size - width / 2,
+    top: (now.top + now.height / 2 - from.top) / size - height / 2,
     width,
     height,
   };
@@ -708,7 +710,14 @@ export function ControlPanel({
             <motion.div
               initial={{ opacity: 1 }}
               exit={{ opacity: 0, transition: { duration: 0.16, delay: 0.22 } }}
-              style={{ left: aside.left, top: aside.top, width: aside.width, height: aside.height }}
+              style={{
+                left: aside.left,
+                top: aside.top,
+                width: aside.width / trial.get(),
+                height: aside.height / trial.get(),
+                scale: trial.get(),
+                transformOrigin: '0 0',
+              }}
               className="control-aside pointer-events-none fixed"
             >
               <FillSlider label="" value={brightness} className="h-full rounded-[20px]">
@@ -751,10 +760,11 @@ function Tile({
 
   /** The colour flows out of, or back into, the place that was clicked. */
   const toggle = (e: MouseEvent<HTMLElement>) => {
-    const { left, top, width, height } = e.currentTarget.getBoundingClientRect();
+    const { left, top } = e.currentTarget.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = e.currentTarget;
     const byKey = e.detail === 0; // no place then, so the middle
-    const x = byKey ? width / 2 : e.clientX - left;
-    const y = byKey ? height / 2 : e.clientY - top;
+    const x = byKey ? width / 2 : (e.clientX - left) / trial.get();
+    const y = byKey ? height / 2 : (e.clientY - top) / trial.get();
     const farthest = Math.hypot(Math.max(x, width - x), Math.max(y, height - y));
     if (fillRef.current) {
       Object.assign(fillRef.current.style, {

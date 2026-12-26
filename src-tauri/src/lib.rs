@@ -454,6 +454,18 @@ fn set_window_focusable(window: WebviewWindow, state: State<'_, AppState>, focus
     window_physics::set_window_focusable_impl(&window, &state.hitbox, focusable);
 }
 
+/// The island asks for this itself after a new size is saved, once it has faded out.
+#[tauri::command]
+fn resize_island(window: WebviewWindow, state: State<'_, AppState>, percent: u32) {
+    window_physics::set_island_size(&window, &state.hitbox, percent.clamp(80, 130));
+}
+
+/// See `HitboxState::beside`.
+#[tauri::command]
+fn place_island(window: WebviewWindow, state: State<'_, AppState>, beside: Option<f64>) {
+    window_physics::place_island(&window, &state.hitbox, beside);
+}
+
 #[tauri::command]
 fn set_ignore_mouse_events(_ignore: bool) {
     // Hitbox poller (60 Hz) owns WS_EX_TRANSPARENT so DOM transitions can never drop clicks.
@@ -534,12 +546,6 @@ fn update_app_settings(
         state
             .desktop_fallback
             .set_enabled(updated.detect_desktop_players_fallback);
-    }
-
-    if prev.island_size != updated.island_size {
-        if let Some(window) = app.get_webview_window("main") {
-            window_physics::set_island_size(&window, &state.hitbox, updated.island_size);
-        }
     }
 
     let _ = app.emit("settings:updated", &updated);
@@ -1877,6 +1883,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             set_island_bounds,
             set_window_focusable,
+            resize_island,
+            place_island,
             set_ignore_mouse_events,
             set_idle_sleep,
             get_initial_state,

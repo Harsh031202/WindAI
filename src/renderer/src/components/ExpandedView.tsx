@@ -91,8 +91,6 @@ interface ExpandedViewProps {
   inlineRepliesEnabled?: boolean;
   todoInputRef: RefObject<HTMLInputElement | null>;
   settings: AppSettings;
-  /** Follows `settings.bigTile` once the island is open enough to show the change. */
-  bigTile: BigTile;
   mixerOpen: boolean;
   onMixerOpen: (open: boolean) => void;
   /** Fades the island out while brightness slides; must be a stable function. */
@@ -139,7 +137,6 @@ export function ExpandedView({
   inlineRepliesEnabled = true,
   todoInputRef,
   settings,
-  bigTile,
   mixerOpen,
   onMixerOpen,
   onDim,
@@ -384,7 +381,7 @@ export function ExpandedView({
           <ControlPanel
             active={activeTab === 'control'}
             settings={settings}
-            bigTile={bigTile}
+            bigTile={settings.bigTile}
             mixerOpen={mixerOpen}
             onMixerOpen={onMixerOpen}
             onDim={onDim}

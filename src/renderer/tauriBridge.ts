@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
   AddTodoInput,
@@ -122,6 +122,32 @@ export function isWelcomePending(): boolean {
 
 export function updateAppSettings(settings: AppSettings): Promise<AppSettings> {
   return invoke<AppSettings>('update_app_settings', { settings });
+}
+
+/** What the settings show right now. `held` while a slider is being dragged, `front` while the user is in them. */
+export interface SettingsDraft {
+  settings: AppSettings;
+  held: boolean;
+  front: boolean;
+}
+
+/** Shows a draft on the island before it is saved. Null when the settings close. */
+export function previewSettings(draft: SettingsDraft | null): void {
+  void emit('settings:preview', draft).catch(() => {});
+}
+
+export function onSettingsPreview(callback: (draft: SettingsDraft | null) => void): () => void {
+  return subscribe('settings:preview', callback);
+}
+
+/** Beside the settings with this point of the page halfway down the screen, or back at the top (null). */
+export function placeIsland(beside: number | null): Promise<void> {
+  return invoke<void>('place_island', { beside }).catch(() => {});
+}
+
+/** Zooms the window to a saved size. */
+export function resizeIsland(percent: number): Promise<void> {
+  return invoke<void>('resize_island', { percent }).catch(() => {});
 }
 
 export function onSettingsUpdated(callback: (settings: AppSettings) => void): () => void {

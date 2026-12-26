@@ -8,6 +8,14 @@
 - A slider in Settings, Island makes everything smaller or larger, from 80 % to 130 %: the small pill, the pop-ups and the open island.
 - Choose between two shapes. **Height** is the island as it was. **Length** is lower and wider, with every tab, search and pop-up laid out for it.
 
+**See changes before you save them**
+- Settings opens on the left of the screen, with the open island beside it. Every change to its look shows there right away: a new size grows and shrinks smoothly, everything else fades over. Music settings play a silent example song when no music is on.
+- Nothing is kept until you press Save. When you close Settings, the island comes back in from the top.
+
+### Changed
+
+- When you close Settings with unsaved changes, Cancel now takes you back to them. **Don't save** closes Settings without keeping them.
+
 ## WindAI 1.2 (25 December 2026)
 
 The second update : a control center, a clipboard, file search, lyrics, Claude Code support and tidier settings.

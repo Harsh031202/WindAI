@@ -22,6 +22,7 @@ import {
   getIntegrationsStatus,
   onSettingsUpdated,
   openPathInExplorer,
+  previewSettings,
   previewStartupGreeting,
   setClaudeConnected,
   syncAntigravityMcp,
@@ -394,10 +395,13 @@ function DraftButton({
 
 /** Asked when Settings is closed with unsaved changes. Esc goes back to them. */
 function UnsavedDialog({
+  leaving,
   onStay,
   onDiscard,
   onSave,
 }: {
+  /** Fades out with the window. It has to by itself: a modal dialog lies above the rest of the page. */
+  leaving: boolean;
   onStay: () => void;
   onDiscard: () => void;
   onSave: () => void;
@@ -416,16 +420,18 @@ function UnsavedDialog({
         ref={ref}
         aria-labelledby="unsaved-title"
         onClose={onStay}
-        className="m-auto w-[320px] rounded-[20px] border-0 bg-[#16161B] p-5 text-white/95 shadow-[0_12px_32px_rgba(0,0,0,0.5)] backdrop:bg-transparent"
+        className="m-auto w-[320px] rounded-[20px] border-0 bg-[#16161B] p-5 text-white/95 shadow-[0_12px_32px_rgba(0,0,0,0.5)] transition-opacity duration-200 ease-out backdrop:bg-transparent"
+        style={{ opacity: leaving ? 0 : 1 }}
       >
         <h2 id="unsaved-title" className="m-0 text-[14px] font-semibold">
           You have some unsaved changes
         </h2>
         <p className="m-0 mt-1.5 text-[12px] leading-snug text-white/50">
-          Save them, or cancel them and close Settings.
+          Save them before closing Settings?
         </p>
         <div className="mt-4 flex justify-end gap-2">
-          <DraftButton onClick={onDiscard}>Cancel</DraftButton>
+          <DraftButton onClick={onStay}>Cancel</DraftButton>
+          <DraftButton onClick={onDiscard}>Don't save</DraftButton>
           <DraftButton primary ref={saveRef} onClick={onSave}>
             Save
           </DraftButton>
@@ -438,7 +444,7 @@ function UnsavedDialog({
 export function SettingsApp() {
   const [section, setSection] = useState<SettingsSection>('general');
   const page = useRef<HTMLElement>(null);
-  // `draft` is what the page shows; nothing applies until it is saved.
+  // `draft` is what the page shows. The island only tries it out until it is saved.
   const [{ saved, draft: settings }, setSettings] = useState({
     saved: DEFAULT_SETTINGS,
     draft: DEFAULT_SETTINGS,
@@ -446,6 +452,24 @@ export function SettingsApp() {
   const unsaved = hasChanges(settings, saved);
   const unsavedRef = useRef(unsaved);
   unsavedRef.current = unsaved;
+  const [loaded, setLoaded] = useState(false);
+  /** The size slider is being dragged. */
+  const [held, setHeld] = useState(false);
+  /** The user is in this window and not in another program. */
+  const [front, setFront] = useState(true);
+  /** Fades the window in once there is something to show, and out before it closes. */
+  const [visible, setVisible] = useState(false);
+  const leaving = useRef(false);
+  useEffect(() => {
+    if (loaded && !leaving.current) previewSettings({ settings, held, front });
+  }, [front, held, loaded, settings]);
+  useEffect(() => {
+    if (!held) return;
+    const letGo = () => setHeld(false);
+    const ends = ['pointerup', 'pointercancel', 'blur'];
+    ends.forEach((name) => window.addEventListener(name, letGo));
+    return () => ends.forEach((name) => window.removeEventListener(name, letGo));
+  }, [held]);
   const [saveFailed, setSaveFailed] = useState(false);
   const [askBeforeClose, setAskBeforeClose] = useState(false);
   const [status, setStatus] = useState<IntegrationsStatus | null>(null);
@@ -458,11 +482,14 @@ export function SettingsApp() {
   const update = useUpdate();
 
   useEffect(() => {
-    const accept = (next: AppSettings) =>
+    const accept = (next: AppSettings) => {
       setSettings((s) => ({ saved: next, draft: rebase(s.draft, s.saved, next) }));
+      setLoaded(true);
+    };
     void getAppSettings()
       .then(accept)
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setVisible(true));
     void getIntegrationsStatus()
       .then(setStatus)
       .catch(() => {});
@@ -475,12 +502,16 @@ export function SettingsApp() {
     // Also covers Alt+F4 and closing from the taskbar.
     const win = getCurrentWindow();
     const unlisten = win.onCloseRequested((event) => {
-      if (!unsavedRef.current) return;
       event.preventDefault();
+      if (!unsavedRef.current) {
+        void closeNow();
+        return;
+      }
       setAskBeforeClose(true);
       void win.unminimize().catch(() => {});
       void win.setFocus().catch(() => {});
     });
+    const unfocus = win.onFocusChanged(({ payload }) => setFront(payload));
     const interval = setInterval(() => {
       void getIntegrationsStatus()
         .then(setStatus)
@@ -490,6 +521,7 @@ export function SettingsApp() {
     return () => {
       unsub();
       void unlisten.then((off) => off());
+      void unfocus.then((off) => off());
       clearInterval(interval);
     };
   }, []);
@@ -550,8 +582,13 @@ export function SettingsApp() {
       .catch(() => {});
   };
 
-  const closeNow = () => {
-    void getCurrentWindow()
+  /** The island beside this window fades out along with it. */
+  const closeNow = async () => {
+    leaving.current = true;
+    setVisible(false);
+    previewSettings(null);
+    await new Promise((resolve) => setTimeout(resolve, 220));
+    await getCurrentWindow()
       .destroy()
       .catch(() => {});
   };
@@ -607,7 +644,10 @@ export function SettingsApp() {
   };
 
   return (
-    <div className="flex h-screen w-screen items-center justify-center bg-transparent p-[28px] select-none">
+    <div
+      className="flex h-screen w-screen items-center justify-center bg-transparent p-[28px] transition-opacity ease-out select-none"
+      style={{ opacity: visible ? 1 : 0, transitionDuration: visible ? '400ms' : '200ms' }}
+    >
       <div
         className="relative flex h-full w-full flex-col overflow-hidden rounded-[24px] bg-[#000000] text-white/95"
         style={{
@@ -848,6 +888,7 @@ export function SettingsApp() {
                                 value={settings.islandSize}
                                 aria-label="Size of the island in percent"
                                 onChange={(e) => patch('islandSize', Number(e.target.value))}
+                                onPointerDown={() => setHeld(true)}
                                 style={{ '--v': (settings.islandSize - 80) / 50 } as CSSProperties}
                                 className="size-slider w-[200px]"
                               />
@@ -1304,9 +1345,10 @@ export function SettingsApp() {
 
         {askBeforeClose && (
           <UnsavedDialog
+            leaving={!visible}
             onStay={() => setAskBeforeClose(false)}
-            onDiscard={closeNow}
-            onSave={() => void save().then((ok) => (ok ? closeNow() : setAskBeforeClose(false)))}
+            onDiscard={() => void closeNow()}
+            onSave={() => void save().then((ok) => (ok ? void closeNow() : setAskBeforeClose(false)))}
           />
         )}
       </div>

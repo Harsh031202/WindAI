@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { animate, cancelFrame, frame, motionValue, type MotionValue } from 'motion/react';
 import { GlassRenderer, type PxRect } from '@renderer/utils/glassRenderer';
+import { toWindow, trial } from '@renderer/utils/page';
 import {
   capturePillBackdrop,
   onIslandHoverState,
@@ -88,6 +89,8 @@ export function LiquidGlass(props: LiquidGlassProps) {
 
     const draw = () => {
       const dpr = window.devicePixelRatio;
+      const size = trial.get();
+      canvas.style.scale = String(1 / size); // stays the size of the window
       const w = Math.round(window.innerWidth * dpr);
       const h = Math.round(window.innerHeight * dpr);
       if (canvas.width !== w || canvas.height !== h) {
@@ -98,8 +101,8 @@ export function LiquidGlass(props: LiquidGlassProps) {
       const own = canvas.getBoundingClientRect();
       renderer.draw({
         pill: [pill.left * dpr, pill.top * dpr, pill.width * dpr, pill.height * dpr],
-        radius: radius.get() * dpr,
-        dpr,
+        radius: radius.get() * size * dpr,
+        dpr: size * dpr,
         canvasX: own.left * dpr,
         canvasY: own.top * dpr,
         pointer: [pointer[0] * dpr, pointer[1] * dpr, hover.get()],
@@ -114,11 +117,11 @@ export function LiquidGlass(props: LiquidGlassProps) {
     const captureArea = (): PxRect => {
       const dpr = window.devicePixelRatio;
       const now = shell.getBoundingClientRect();
-      const { target } = propsRef.current;
+      const target = toWindow(propsRef.current.target);
       // The beat stays inside PAD. Left out here (0.05 absorbs rounding), so the area holds still
       // and unchanged frames can still be skipped.
       const pad = PAD - 0.05;
-      const out = outset.get();
+      const out = outset.get() * trial.get();
       const left = Math.floor((Math.min(now.left + out, target.x) - pad) * dpr);
       const top = Math.floor((Math.min(now.top + out, target.y) - pad) * dpr);
       const right = Math.ceil((Math.max(now.right - out, target.x + target.w) + pad) * dpr);
@@ -204,7 +207,7 @@ export function LiquidGlass(props: LiquidGlassProps) {
       requestDraw();
       if (nextAt - lastMorph > MORPH_MS) wake();
     };
-    const offMorph = morph.map((value) => value.on('change', onMorph));
+    const offMorph = [...morph, trial].map((value) => value.on('change', onMorph));
     const offBeat = outset.on('change', requestDraw);
 
     const offOrigin = trackWindowOrigin((next) => {

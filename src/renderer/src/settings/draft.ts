@@ -1,4 +1,4 @@
-const same = (a: unknown, b: unknown): boolean =>
+export const same = (a: unknown, b: unknown): boolean =>
   a === b ||
   (typeof a === 'object' &&
     typeof b === 'object' &&

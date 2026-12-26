@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import {
   useCallback,
   useEffect,
@@ -37,10 +38,13 @@ import { useGlimpseStore } from '@renderer/store/glimpseStore';
 import { useMediaStore } from '@renderer/store/mediaStore';
 import { CHARGE_PILL, chargingGlimpse } from '@renderer/utils/charging';
 import { playChime } from '@renderer/utils/chime';
+import { newestOnly } from '@renderer/utils/newestOnly';
 import { playPixelRipple } from '@renderer/utils/pixelRipple';
 import { ShellSpring, type ShellKey } from '@renderer/utils/shellSpring';
+import { PAGE_WIDTH, resizeTrial, toPage, toWindow, trial } from '@renderer/utils/page';
 import { useSoftBackdrop } from '@renderer/utils/softBackdrop';
 import { formatClockParts } from '@renderer/utils/time';
+import { changedLooks, exampleFor, fadeFor, fitBeside, sceneFor, withLooks } from '@renderer/utils/tryOut';
 import type {
   AlertPayload,
   AppSettings,
@@ -67,12 +71,16 @@ import {
   onIslandOutsideClick,
   onNotificationEnriched,
   onPreviewGreeting,
+  onSettingsPreview,
   onSettingsUpdated,
   onShelfDrag,
   onShelfDropped,
   onShelfHover,
   onShelfUpdated,
   openSettings,
+  placeIsland,
+  resizeIsland,
+  type SettingsDraft,
   playScreenRipple,
   reportIslandBounds,
   runFocusTimer,
@@ -80,7 +88,8 @@ import {
   waitUntilSignedIn,
 } from '../../tauriBridge';
 import { useMusicBreath } from '@renderer/hooks/useMusicBreath';
-import { musicPlayers, musicPlayersOn } from '@renderer/utils/musicSource';
+import { EXAMPLE_ID, exampleSession } from '@renderer/utils/exampleSong';
+import { isMusicService, musicPlayers, musicPlayersOn } from '@renderer/utils/musicSource';
 import { PRESETS, resolveGraphics, useOnBattery } from '@renderer/graphics';
 import { setFrameRate } from '@renderer/frameRate';
 import { agentAccent } from './AgentLogo';
@@ -110,7 +119,6 @@ type IslandViewMode =
   | 'search'
   | 'drop';
 
-const CANVAS_WIDTH = 720;
 const TOP_PAD = 12;
 const STAGE_WIDTH = 540;
 
@@ -131,8 +139,11 @@ const DOWNLOAD_ALERT_DURATION_MS = 7000;
 const NOTIFICATION_GLIMPSE_MS = 4500;
 const NOTIFICATION_INTERACTIVE_BONUS_MS = 2000;
 const MEDIA_GLIMPSE_DEBOUNCE_MS = 450;
-/** The island is fully open by then, so the new big tile can be seen coming in. */
-const TILE_SWAP_MS = 650;
+/** The other tab is there by then, so a new look can be seen coming in. */
+const TAB_MS = 350;
+const FADE_OUT_MS = 200;
+const FADE_IN_MS = 400;
+const SAMPLE_POPUP_MS = 2600;
 const THUMP_STRENGTH = { soft: 0.55, normal: 1, strong: 1.5 };
 const TOP_WAKE_MAX_Y = 6;
 const TOP_WAKE_HALF_WIDTH = 110;
@@ -299,8 +310,12 @@ export function DynamicIsland() {
   const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const appSettingsRef = useRef<AppSettings>(DEFAULT_APP_SETTINGS);
   appSettingsRef.current = appSettings;
-  /** The one shown; a new choice comes in once the island has opened. */
-  const [bigTile, setBigTile] = useState(appSettings.bigTile);
+  /** The size the window is zoomed to. Another one is only being tried out, or about to be saved. */
+  const [windowSize, setWindowSize] = useState(DEFAULT_APP_SETTINGS.islandSize);
+  /** Open beside the settings to show what is being changed there. */
+  const [trying, setTrying] = useState(false);
+  /** Out of sight above the screen for a moment, on its way back from beside the settings. */
+  const [offstage, setOffstage] = useState(false);
   const onBattery = useOnBattery();
   const graphics = resolveGraphics(appSettings, onBattery);
   const { glass } = graphics;
@@ -355,6 +370,7 @@ export function DynamicIsland() {
   const activePlayingCount = useMediaStore((s) => s.activePlayingCount);
   const setSessions = useMediaStore((s) => s.setSessions);
   const selectSession = useMediaStore((s) => s.selectSession);
+  const playExample = useMediaStore((s) => s.playExample);
 
   const activeGlimpse = useGlimpseStore((s) => s.activeGlimpse);
   const showGlimpse = useGlimpseStore((s) => s.showGlimpse);
@@ -393,6 +409,9 @@ export function DynamicIsland() {
   const alertActiveRef = useRef(false);
   const greetingTextRef = useRef<string | null>(null);
   const welcomeRef = useRef(false);
+  const tryingRef = useRef(false);
+  /** Takes its new shape at once, while it cannot be seen. */
+  const shellJumpsRef = useRef(false);
   const sessionsRef = useRef<MediaSessionItem[]>([]);
   const todosRef = useRef<TodoItem[]>([]);
   const notificationsRef = useRef<NotificationItem[]>([]);
@@ -451,19 +470,23 @@ export function DynamicIsland() {
     ? 'welcome'
     : dropping
       ? 'drop'
-      : expanded
-        ? searching
-          ? 'search'
-          : 'expanded'
-        : activeAlert
-          ? 'alert'
-          : activeGlimpse
-            ? 'glimpse'
-            : greetingText !== null
-              ? 'greeting'
-              : hovered
-                ? 'hover'
-                : 'idle';
+      : trying && activeGlimpse // the example for how long pop-ups stay
+        ? 'glimpse'
+        : trying && greetingText !== null
+          ? 'greeting'
+          : expanded
+            ? searching
+              ? 'search'
+              : 'expanded'
+            : activeAlert
+              ? 'alert'
+              : activeGlimpse
+                ? 'glimpse'
+                : greetingText !== null
+                  ? 'greeting'
+                  : hovered
+                    ? 'hover'
+                    : 'idle';
 
   const outOfSight = greetingHeld && viewMode === 'greeting';
 
@@ -472,7 +495,7 @@ export function DynamicIsland() {
   const firstCollapseLoggedRef = useRef(false);
   const perfRafIdRef = useRef<number | null>(null);
   const targetRectRef = useRef<{ x: number; y: number; w: number; h: number; r: number }>({
-    x: (CANVAS_WIDTH - 150) / 2,
+    x: (PAGE_WIDTH - 150) / 2,
     y: TOP_PAD,
     w: 150,
     h: 34,
@@ -637,6 +660,7 @@ export function DynamicIsland() {
   );
 
   const contractToIdle = useCallback(() => {
+    if (tryingRef.current) return; // stays open beside the settings
     const wasExpanded = expandedRef.current;
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -658,7 +682,7 @@ export function DynamicIsland() {
   }, [clearGlimpse, clearGlimpseTimer, measureTransitionRafGap]);
 
   const openExpanded = useCallback(
-    (targetTab?: IslandTab, focusTodoInput = false) => {
+    (targetTab?: IslandTab, focusTodoInput = false, takeFocus = true) => {
       if (welcomeRef.current) return;
       const wasExpanded = expandedRef.current;
       cancelGreeting();
@@ -695,7 +719,7 @@ export function DynamicIsland() {
         });
       }
       setExpanded(true);
-      window.islandAPI.setFocusable(true);
+      if (takeFocus) window.islandAPI.setFocusable(true);
       if (!wasExpanded && !firstExpandLoggedRef.current) {
         firstExpandLoggedRef.current = true;
         measureTransitionRafGap('first-expand', `tab=${resolvedTab}`);
@@ -955,6 +979,10 @@ export function DynamicIsland() {
     });
 
     const unsubCollapse = window.islandAPI.onCollapse(() => {
+      if (tryingRef.current) {
+        leaveIfAwayRef.current();
+        return;
+      }
       const wasExpanded = expandedRef.current;
       clearGlimpseTimer();
       clearGlimpse();
@@ -1366,26 +1394,26 @@ export function DynamicIsland() {
     if (welcome) {
       const { w: base, h } = WELCOME_SIZE[welcome];
       const w = welcome === 'nice' ? Math.max(base, Math.round((welcomeName.length + 19) * 9.5 + 80)) : base;
-      return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h, r: SHELL_RADIUS.welcome };
+      return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h, r: SHELL_RADIUS.welcome };
     }
     if (viewMode === 'drop') {
       const { w, h } = long ? DROP_LONG : DROP_SQUARE;
-      return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h, r: long ? 32 : SHELL_RADIUS.drop };
+      return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h, r: long ? 32 : SHELL_RADIUS.drop };
     }
     if (viewMode === 'expanded') {
       const w = long ? LONG_SIZE.w : 432;
-      return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h: expandedHeight, r: SHELL_RADIUS.expanded };
+      return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h: expandedHeight, r: SHELL_RADIUS.expanded };
     }
     if (viewMode === 'search') {
       const { w, h } = long ? LONG_SIZE : SEARCH_SIZE;
-      return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h, r: SHELL_RADIUS.search };
+      return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h, r: SHELL_RADIUS.search };
     }
     const isNotif = activeGlimpse?.kind === 'notification';
     if (long && (viewMode === 'alert' || (viewMode === 'glimpse' && isNotif))) {
       const replying = viewMode === 'glimpse' && isReplyingInGlimpse;
       const w = 560;
       const h = replying ? 86 : 44;
-      return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h, r: replying ? 26 : h / 2 };
+      return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h, r: replying ? 26 : h / 2 };
     }
     if (viewMode === 'alert') {
       const isTransferAlert =
@@ -1393,13 +1421,13 @@ export function DynamicIsland() {
       const isChromeNotif = activeAlert?.kind === 'notification' && activeAlert.isChrome;
       const w = isTransferAlert ? 384 : isChromeNotif ? 372 : 364;
       const h = isTransferAlert ? 80 : isChromeNotif ? 78 : 74;
-      return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h, r: SHELL_RADIUS.alert };
+      return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h, r: SHELL_RADIUS.alert };
     }
     if (viewMode === 'glimpse') {
       if (!isNotif) {
         const [w, h] =
           activeGlimpse?.kind === 'power_ac' ? [CHARGE_PILL.w, CHARGE_PILL.h] : [320, 48];
-        return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h, r: h / 2 };
+        return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h, r: h / 2 };
       }
       const canReply = Boolean(activeGlimpse?.canReply && appSettings.inlineRepliesEnabled);
       const subLen = (activeGlimpse?.subtitle || '').trim().length;
@@ -1418,16 +1446,16 @@ export function DynamicIsland() {
             ? 70
             : 56;
       const r = isReplyingInGlimpse || canReply ? 26 : Math.round(h / 2);
-      return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h, r };
+      return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h, r };
     }
     if (viewMode === 'greeting') {
       const len = greetingText?.length ?? 20;
       const w = Math.min(STAGE_WIDTH, Math.max(248, Math.round(len * 9.5 + 80)));
-      return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h: 54, r: 27 };
+      return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h: 54, r: 27 };
     }
     if (viewMode === 'hover') {
       const w = 256;
-      return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h: 40, r: 20 };
+      return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h: 40, r: 20 };
     }
     const isDl = downloads.items.some((d) => d.state === 'in_progress');
     const isNat = nativeProgress.some((p) => p.state !== 'complete');
@@ -1450,7 +1478,7 @@ export function DynamicIsland() {
               : appSettings.showClockSeconds
                 ? 154
                 : 138;
-    return { x: (CANVAS_WIDTH - w) / 2, y: TOP_PAD, w, h: 38, r: 19 };
+    return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h: 38, r: 19 };
   }, [
     activeAlert,
     activeGlimpse,
@@ -1474,6 +1502,14 @@ export function DynamicIsland() {
   const reach = mixerOpen ? mixerTop + mixerHeight : visualTarget.h;
   targetRectRef.current = { ...visualTarget, h: reach };
 
+  // The zoom arrives a little after it was asked for, and moves everything in the window.
+  const [pageWidth, setPageWidth] = useState(window.innerWidth);
+  useEffect(() => {
+    const read = () => setPageWidth(window.innerWidth);
+    window.addEventListener('resize', read);
+    return () => window.removeEventListener('resize', read);
+  }, []);
+
   // Deterministic state-driven bounds — zero ResizeObserver loops or per-frame layout IPC!
   useEffect(() => {
     if (shrinkBoundsTimerRef.current !== null) {
@@ -1483,12 +1519,12 @@ export function DynamicIsland() {
 
     const hitboxTarget = isSleeping
       ? { x: 0, y: 0, w: 0, h: 0 }
-      : {
+      : toWindow({
           x: visualTarget.x - 4,
           y: visualTarget.y,
           w: visualTarget.w + 8,
           h: reach + 4,
-        };
+        });
     const nextArea = hitboxTarget.w * hitboxTarget.h;
     const prevArea = lastBoundsAreaRef.current;
 
@@ -1509,32 +1545,204 @@ export function DynamicIsland() {
         shrinkBoundsTimerRef.current = null;
       }
     };
-  }, [isSleeping, reach, sprung, visualTarget]);
+  }, [appSettings.islandSize, isSleeping, pageWidth, reach, sprung, visualTarget]);
+
+  // ---------- Trying out settings before they are saved ----------
+
+  const savedRef = useRef(DEFAULT_APP_SETTINGS);
+  /** The saved settings with the looks the island should have now. */
+  const wantedRef = useRef(DEFAULT_APP_SETTINGS);
+  const windowSizeRef = useRef(DEFAULT_APP_SETTINGS.islandSize);
+  /** When the tab that shows the change is open. */
+  const sceneReadyRef = useRef(0);
+  /** Where the island should be. `trying` follows once it has faded out. */
+  const besideRef = useRef(false);
+  const settingsFrontRef = useRef(false);
+  const samplePopupRef = useRef(false);
+  const awayTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  /** How large to draw it in a window zoomed to `zoom`. */
+  const drawnSize = (settings: AppSettings, zoom: number, beside: boolean) =>
+    (settings.islandSize / zoom) * (beside ? fitBeside(window.screen.width, settings) : 1);
+  useLayoutEffect(
+    () => resizeTrial(drawnSize(appSettings, windowSize, trying), prefersReducedMotion === true),
+    [appSettings.islandShape, appSettings.islandSize, prefersReducedMotion, trying, windowSize],
+  );
+
+  /** Fades over to the wanted looks and, when the settings open or close, to the other place. */
+  const [showLooks] = useState(() => {
+    const next = newestOnly(async () => {
+      // Timers, not animation events: those never come while the island is hidden.
+      const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+      await wait(sceneReadyRef.current - performance.now());
+      const moves = () => besideRef.current !== tryingRef.current;
+      // A saved size is already drawn beside the settings, so the window can take it once they close.
+      const zooms = () =>
+        !besideRef.current && savedRef.current.islandSize !== windowSizeRef.current;
+      const looks = changedLooks(appSettingsRef.current, wantedRef.current).filter(
+        (look) => look !== 'islandSize', // grows and shrinks by itself
+      );
+      const fade = moves() || zooms() ? 'island' : fadeFor(looks);
+      const parts = () => [
+        ...document.querySelectorAll(fade === 'island' ? '[data-island-sleep-wrapper]' : '[data-swap]'),
+      ];
+      const out = !fade
+        ? []
+        : parts().map((el) =>
+            el.animate([{}, { opacity: 0 }], {
+              duration: FADE_OUT_MS,
+              easing: 'ease-out',
+              fill: 'forwards',
+            }),
+          );
+      if (fade) await wait(FADE_OUT_MS);
+
+      // Read again: Save and closing come right after each other and should make one fade.
+      const moving = fade === 'island' && moves();
+      const beside = moving ? besideRef.current : tryingRef.current;
+      const wanted = wantedRef.current;
+      if (fade === 'island') {
+        if (zooms()) {
+          windowSizeRef.current = savedRef.current.islandSize;
+          await resizeIsland(windowSizeRef.current);
+        }
+        if (moving) {
+          const height = wanted.islandShape === 'length' ? LONG_SIZE.h : PANEL_HEIGHT;
+          await placeIsland(beside ? ((TOP_PAD + height / 2) * wanted.islandSize) / 100 : null);
+        }
+        resizeTrial(drawnSize(wanted, windowSizeRef.current, beside), true);
+      }
+      if (fade || looks.length > 0) {
+        flushSync(() => {
+          setWindowSize(windowSizeRef.current);
+          setAppSettings((shown) => ({
+            ...withLooks(shown, wanted),
+            islandSize: moving ? wanted.islandSize : shown.islandSize,
+          }));
+          if (!wanted.hoverPeekEnabled) setHovered(false);
+          if (!moving) return;
+          tryingRef.current = beside;
+          shellJumpsRef.current = true;
+          setTrying(beside);
+          setOffstage(!beside);
+          if (beside) {
+            openExpandedRef.current('control', false, false);
+          } else {
+            playExample(null);
+            contractToIdleRef.current();
+          }
+        });
+      }
+      if (fade === 'island') await wait(120); // for the zoom and the first picture behind the glass
+      shellJumpsRef.current = false;
+      if (moving && !beside) {
+        out.forEach((animation) => animation.cancel());
+        setOffstage(false); // comes in from the top, like after sleeping
+        await wait(FADE_IN_MS);
+      } else if (fade) {
+        parts().forEach((el) =>
+          el.animate([{ opacity: 0 }, {}], { duration: FADE_IN_MS, easing: 'ease-out' }),
+        );
+        out.forEach((animation) => animation.cancel());
+        await wait(FADE_IN_MS);
+      }
+      if (samplePopupRef.current && tryingRef.current) {
+        const durationMs = SAMPLE_POPUP_MS * glimpseScaleForPreset(wanted.glimpseDurationPreset);
+        showGlimpse({
+          id: `sample:${Date.now()}`,
+          kind: 'focus_over',
+          title: 'Pop-ups stay this long',
+          subtitle: 'Just an example',
+          accentColor: '#FF9F0A',
+          targetTab: 'control',
+          durationMs,
+        });
+        startGlimpseTimer(durationMs);
+      }
+      samplePopupRef.current = false;
+    });
+    return () => next(undefined);
+  });
+  const openExpandedRef = useRef(openExpanded);
+  openExpandedRef.current = openExpanded;
+  const contractToIdleRef = useRef(contractToIdle);
+  contractToIdleRef.current = contractToIdle;
+
+  /** Back to the top once the user goes on to another program, so nothing lies over that. */
+  const leaveIfAway = () => {
+    clearTimeout(awayTimerRef.current);
+    awayTimerRef.current = setTimeout(() => {
+      if (settingsFrontRef.current || document.hasFocus()) return;
+      besideRef.current = false;
+      void showLooks();
+    }, 250);
+  };
+  const leaveIfAwayRef = useRef(leaveIfAway);
+  leaveIfAwayRef.current = leaveIfAway;
+
+  const tryOutRef = useRef<(draft: SettingsDraft | null) => void>(() => {});
+  tryOutRef.current = (draft) => {
+    if (welcomeRef.current) return;
+    const before = wantedRef.current;
+    const wanted = draft ? withLooks(savedRef.current, draft.settings) : savedRef.current;
+    wantedRef.current = wanted;
+    settingsFrontRef.current = draft?.front === true;
+    if (!draft) besideRef.current = false;
+    else if (!draft.front) leaveIfAway();
+    else if (windowVisible) besideRef.current = true;
+
+    if (draft && tryingRef.current) {
+      const scene = sceneFor(before, wanted);
+      if (scene === 'media') {
+        const { behindExample } = useMediaStore.getState();
+        const real = behindExample ? [] : sessions; // once there is an example, it stays
+        const kind = exampleFor(changedLooks(before, wanted), real, wanted.breatheWithYoutube);
+        const heard = real.find((s) => musicPlayersOn(s, real, true).length > 0);
+        // A new song would start over, so the one that already plays goes on.
+        const same =
+          behindExample &&
+          sessions[0].status === 'playing' &&
+          isMusicService(sessions[0]) === (kind === 'song');
+        if (kind && !same) playExample(exampleSession(kind));
+        else if (!kind && heard) selectSession(heard.id);
+      }
+      if (scene === 'popup') {
+        samplePopupRef.current = true;
+      } else if (scene && (activeTab !== scene || searching || !expanded)) {
+        openExpanded(scene, false, false);
+        sceneReadyRef.current = performance.now() + TAB_MS;
+      }
+      resizeTrial(drawnSize(wanted, windowSizeRef.current, true), prefersReducedMotion === true);
+      // Rendering the page on every step of the slider would make it stutter, so that waits for the end.
+      if (!draft.held) setAppSettings((shown) => ({ ...shown, islandSize: wanted.islandSize }));
+    }
+    void showLooks();
+  };
 
   // Sync live AppSettings and greeting preview requests from the Settings window
   useEffect(() => {
     void getAppSettings()
       .then((next) => {
+        savedRef.current = next;
+        wantedRef.current = next;
+        windowSizeRef.current = next.islandSize;
         appSettingsRef.current = next;
         setAppSettings(next);
-        setBigTile(next.bigTile);
+        setWindowSize(next.islandSize);
         if (next.bigTile === 'weather' && next.weatherCity) void readWeather(next.weatherCity);
       })
       .catch(() => {});
 
-    let swapTimer: ReturnType<typeof setTimeout> | undefined;
     const unsubSettings = onSettingsUpdated((next) => {
-      if (next.bigTile !== appSettingsRef.current.bigTile) {
-        openExpanded('control');
-        clearTimeout(swapTimer);
-        swapTimer = setTimeout(() => setBigTile(next.bigTile), TILE_SWAP_MS);
-      }
-      appSettingsRef.current = next;
-      setAppSettings(next);
-      if (!next.hoverPeekEnabled) {
-        setHovered(false);
-      }
+      savedRef.current = next;
+      wantedRef.current = next;
+      setAppSettings((shown) => ({
+        ...(welcomeRef.current ? next : withLooks(next, shown)),
+        islandSize: next.islandSize,
+      }));
+      void showLooks();
     });
+    const unsubPreview = onSettingsPreview((draft) => tryOutRef.current(draft));
 
     const unsubNotifEnriched = onNotificationEnriched((item) => {
       const nextList = notificationsRef.current.map((n) => (n.id === item.id ? item : n));
@@ -1584,12 +1792,13 @@ export function DynamicIsland() {
     });
 
     return () => {
-      clearTimeout(swapTimer);
+      clearTimeout(awayTimerRef.current);
       unsubSettings();
+      unsubPreview();
       unsubNotifEnriched();
       unsubPreviewGreeting();
     };
-  }, [clearGreetingTimers, contractToIdle, openExpanded, showGlimpse, wakeFromSleep]);
+  }, [clearGreetingTimers, contractToIdle, showGlimpse, showLooks, wakeFromSleep]);
 
   // The Clipboard tab, and the square the island opens while something is dragged.
   useEffect(() => {
@@ -1650,7 +1859,7 @@ export function DynamicIsland() {
   // Collapse active Live Glimpse (including open Reply composer) or Expanded panel on click outside
   useEffect(() => {
     return onIslandOutsideClick(() => {
-      if (!appSettingsRef.current.collapseOnOutsideClick) return;
+      if (!appSettingsRef.current.collapseOnOutsideClick || tryingRef.current) return;
       if (expandedRef.current) {
         contractToIdle();
         return;
@@ -1670,7 +1879,7 @@ export function DynamicIsland() {
   // Smoothly auto-hide the idle island after a few seconds of inactivity
   const { idleHide } = appSettings;
   const players = musicPlayers(sessions, appSettings.breatheWithYoutube);
-  const stays = idleHide === 'never' || (appSettings.stayForMusic && players.length > 0);
+  const stays = trying || idleHide === 'never' || (appSettings.stayForMusic && players.length > 0);
   useEffect(() => {
     clearSleepTimer();
 
@@ -1828,11 +2037,8 @@ export function DynamicIsland() {
   const handleBackdropMouseDown = (e: MouseEvent<HTMLDivElement>) => {
     if (!expanded) return;
     const r = targetRectRef.current;
-    const inside =
-      e.clientX >= r.x &&
-      e.clientX <= r.x + r.w &&
-      e.clientY >= r.y &&
-      e.clientY <= r.y + r.h;
+    const [x, y] = toPage(e.clientX, e.clientY);
+    const inside = x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
     if (!inside) {
       contractToIdle();
     }
@@ -1985,6 +2191,7 @@ export function DynamicIsland() {
       ) {
         useMediaStore.getState().applyOptimisticStatus(command.sessionId, command.action);
       }
+      if (useMediaStore.getState().behindExample) return; // no player to send it to
       void window.islandAPI.sendMediaCommand(command);
       if (command.action === 'pauseOthers') {
         const pausedCount = sessionsRef.current.filter(
@@ -2078,11 +2285,13 @@ export function DynamicIsland() {
       ? 'notification'
       : null;
 
-  const sleepTransition = prefersReducedMotion
-    ? { duration: 0.15, ease: 'easeOut' as const }
-    : isSleeping
-      ? { duration: 0.65, ease: [0.4, 0, 0.2, 1] as const }
-      : { duration: 0.42, ease: [0.22, 1, 0.36, 1] as const };
+  const sleepTransition = trying || offstage
+    ? { duration: 0 }
+    : prefersReducedMotion
+      ? { duration: 0.15, ease: 'easeOut' as const }
+      : isSleeping
+        ? { duration: 0.65, ease: [0.4, 0, 0.2, 1] as const }
+        : { duration: 0.42, ease: [0.22, 1, 0.36, 1] as const };
 
   const shellTransition =
     viewMode === 'welcome'
@@ -2128,6 +2337,12 @@ export function DynamicIsland() {
   // The welcome opens slowly in every preset.
   useLayoutEffect(() => {
     const target = { w: visualTarget.w, h: visualTarget.h, r: visualTarget.r, y: outOfSight && !prefersReducedMotion ? -16 : targetY };
+    if (shellJumpsRef.current) {
+      shellSpring.stop();
+      const values = { w: shellW, h: shellH, r: shellR, y: shellY };
+      for (const key of Object.keys(values) as ShellKey[]) values[key].jump(target[key]);
+      return;
+    }
     if (sprung && !prefersReducedMotion && !welcome) {
       shellSpring.liquid = graphics.motion === 'liquid';
       shellSpring.to(target);
@@ -2156,7 +2371,7 @@ export function DynamicIsland() {
     viewMode === 'expanded' && activeTab === 'media'
       ? musicPlayersOn(selectedSession, sessions, appSettings.breatheWithYoutube)
       : players;
-  const breath = useMusicBreath((graphics.thump || wavesVisible) && listening ? heard : []);
+  const breath = useMusicBreath((graphics.thump || wavesVisible) && listening ? heard : [], selectedSession?.id === EXAMPLE_ID);
   const wavesOn = wavesVisible && listening && heard.length > 0;
   const push = graphics.thump ? strength : 0;
   // 8px on the compact pill, 11px open; more would leave the window, which starts 12px above.
@@ -2184,7 +2399,8 @@ export function DynamicIsland() {
   );
 
   return (
-    <div
+    <motion.div
+      style={{ scale: trial, transformOrigin: 'top' }}
       data-springs={sprung || undefined}
       data-glass={glass || undefined}
       data-cover-card={graphics.mediaArt === 'card' || undefined}
@@ -2197,8 +2413,8 @@ export function DynamicIsland() {
       <motion.div
         data-island-sleep-wrapper="true"
         animate={{
-          opacity: isSleeping || dimmed ? 0 : 1,
-          y: isSleeping && !prefersReducedMotion ? -46 : 0,
+          opacity: isSleeping || dimmed || offstage ? 0 : 1,
+          y: (isSleeping || offstage) && !prefersReducedMotion ? -46 : 0,
         }}
         transition={dimmed ? { duration: 0.24, ease: 'easeOut' } : sleepTransition}
         style={{ pointerEvents: isSleeping ? 'none' : 'auto' }}
@@ -2461,7 +2677,6 @@ export function DynamicIsland() {
                 inlineRepliesEnabled={appSettings.inlineRepliesEnabled}
                 todoInputRef={todoInputRef}
                 settings={appSettings}
-                bigTile={bigTile}
                 mixerOpen={mixerOpen}
                 onMixerOpen={setMixerOpen}
                 onDim={setDimmed}
@@ -2501,7 +2716,7 @@ export function DynamicIsland() {
         <AnimatePresence>
           {mixerOpen && (
             <VolumeMixer
-              x={(CANVAS_WIDTH - 432) / 2}
+              x={(PAGE_WIDTH - 432) / 2}
               y={TOP_PAD + mixerTop}
               top={mixerTop}
               glass={
@@ -2558,6 +2773,6 @@ export function DynamicIsland() {
           </div>
         </div>
       )}
-    </div>
+    </motion.div>
   );
 }

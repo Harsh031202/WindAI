@@ -10,6 +10,7 @@ import {
 } from 'motion/react';
 import { useShelfStore } from '@renderer/store/shelfStore';
 import type { ShelfHover } from '@shared/types';
+import { toPage } from '@renderer/utils/page';
 import { onShelfMove } from '../../tauriBridge';
 import { ShelfTray } from './ShelfTray';
 
@@ -60,7 +61,8 @@ export function DropSquare({ x, y, w, h, onOpen }: DropSquareProps) {
   const pointerY = useMotionValue(h / 2);
   useEffect(
     () =>
-      onShelfMove(([px, py]) => {
+      onShelfMove((point) => {
+        const [px, py] = toPage(...point);
         pointerX.set(px - x);
         pointerY.set(py - y);
       }),

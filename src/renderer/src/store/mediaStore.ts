@@ -24,6 +24,10 @@ interface MediaStoreState {
   slideDirection: number;
   optimisticPlaybackLocks: Record<string, PlaybackLock>;
   optimisticSeekLocks: Record<string, SeekLock>;
+  /** What really plays, while the settings show an example in its place. */
+  behindExample: Pick<MediaStoreState, 'sessions' | 'selectedSessionId'> | null;
+  /** Null brings back what really plays. */
+  playExample: (example: MediaSessionItem | null) => void;
   setSessions: (sessions: MediaSessionItem[]) => void;
   selectSession: (sessionId: string) => void;
   stepSession: (delta: -1 | 1) => void;
@@ -60,7 +64,31 @@ export const useMediaStore = create<MediaStoreState>((set, get) => ({
   optimisticPlaybackLocks: {},
   optimisticSeekLocks: {},
 
+  behindExample: null,
+
+  playExample: (example) => {
+    const { behindExample, sessions, selectedSessionId } = get();
+    if (!example && !behindExample) return;
+    clearMissingTimer();
+    const real = behindExample ?? { sessions, selectedSessionId };
+    const shown = example ? [example] : real.sessions;
+    set({
+      behindExample: example ? real : null,
+      sessions: shown,
+      selectedSessionId: shown.some((s) => s.id === real.selectedSessionId)
+        ? real.selectedSessionId
+        : pickInitialSessionId(shown),
+      pendingFallbackSession: null,
+      activePlayingCount: shown.filter((s) => s.status === 'playing').length,
+    });
+  },
+
   setSessions: (incomingSessions) => {
+    const { behindExample } = get();
+    if (behindExample) {
+      set({ behindExample: { ...behindExample, sessions: incomingSessions } });
+      return;
+    }
     const now = Date.now();
     const {
       selectedSessionId: currentId,

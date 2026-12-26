@@ -23,12 +23,19 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
-pub const LOGICAL_WINDOW_WIDTH: f64 = 720.0;
-pub const LOGICAL_WINDOW_HEIGHT: f64 = 560.0;
+/// Room for the island at its largest, so trying out a size never has to resize the window.
+const LARGEST_ZOOM: f64 = 1.3;
+pub const LOGICAL_WINDOW_WIDTH: f64 = 720.0 * LARGEST_ZOOM;
+pub const LOGICAL_WINDOW_HEIGHT: f64 = 560.0 * LARGEST_ZOOM;
 const TOP_OFFSET_PX: i32 = 0;
 const TOP_WAKE_STRIP_PX: f64 = 6.0;
 const TOP_WAKE_HALF_WIDTH: f64 = 110.0;
 const POLL_INTERVAL_MS: u64 = 16;
+/// The settings and the see-through edge around them (settings_window.rs, SettingsApp.tsx).
+pub const SETTINGS_EDGE: f64 = 28.0;
+const SETTINGS_WIDTH: f64 = 640.0;
+/// The Length shape at its largest.
+const WIDEST_ISLAND: f64 = 664.0 * LARGEST_ZOOM;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct IslandRect {
@@ -43,6 +50,8 @@ pub struct HitboxState {
     pub bounds: IslandRect,
     /// The size picked in the settings; 1.0 is the normal one.
     pub zoom: f64,
+    /// Beside the settings instead of at the top, with this point (in the page's pixels at 100 %) halfway down the screen.
+    pub beside: Option<f64>,
     /// Screen pixels per pixel of the page: the monitor's scale times `zoom`.
     pub scale_factor: f64,
     pub sleeping: bool,
@@ -67,6 +76,7 @@ impl Default for HitboxState {
                 height: 36.0,
             },
             zoom: 1.0,
+            beside: None,
             scale_factor: 1.0,
             sleeping: false,
             is_inside: false,
@@ -182,6 +192,20 @@ pub fn set_island_size(window: &WebviewWindow, hitbox: &SharedHitbox, percent: u
     position_top_center(window, hitbox);
 }
 
+/// Puts the island beside the settings, or back at the top.
+pub fn place_island(window: &WebviewWindow, hitbox: &SharedHitbox, beside: Option<f64>) {
+    if let Ok(mut state) = hitbox.lock() {
+        state.beside = beside.filter(|y| y.is_finite());
+    }
+    position_top_center(window, hitbox);
+}
+
+/// Left edge of the settings and middle of the island on a screen this wide, side by side.
+pub fn side_by_side(screen: f64) -> (f64, f64) {
+    let gap = ((screen - SETTINGS_WIDTH - WIDEST_ISLAND) / 3.0).max(8.0);
+    (gap, (gap + SETTINGS_WIDTH + screen) / 2.0)
+}
+
 pub fn position_top_center(window: &WebviewWindow, hitbox: &SharedHitbox) {
     let monitor = window
         .primary_monitor()
@@ -193,21 +217,28 @@ pub fn position_top_center(window: &WebviewWindow, hitbox: &SharedHitbox) {
         return;
     };
 
-    let zoom = hitbox.lock().map(|s| s.zoom).unwrap_or(1.0);
-    let scale = monitor.scale_factor().max(0.5) * zoom;
+    let (zoom, beside) = hitbox.lock().map(|s| (s.zoom, s.beside)).unwrap_or((1.0, None));
+    let scale = monitor.scale_factor().max(0.5);
     let phys_w = (LOGICAL_WINDOW_WIDTH * scale).round() as u32;
     let phys_h = (LOGICAL_WINDOW_HEIGHT * scale).round() as u32;
     let mon_pos = monitor.position();
     let mon_size = monitor.size();
 
-    let x = mon_pos.x + ((mon_size.width as i32 - phys_w as i32) / 2);
-    let y = mon_pos.y + TOP_OFFSET_PX;
+    let (middle, top) = match beside {
+        Some(halfway) => (
+            side_by_side(f64::from(mon_size.width) / scale).1 * scale,
+            f64::from(mon_size.height) / 2.0 - halfway * scale,
+        ),
+        None => (f64::from(mon_size.width) / 2.0, f64::from(TOP_OFFSET_PX)),
+    };
+    let x = mon_pos.x + (middle - f64::from(phys_w) / 2.0) as i32;
+    let y = mon_pos.y + top as i32;
 
     let _ = window.set_size(PhysicalSize::new(phys_w, phys_h));
     let _ = window.set_position(PhysicalPosition::new(x, y));
 
     if let Ok(mut state) = hitbox.lock() {
-        state.scale_factor = scale;
+        state.scale_factor = scale * zoom;
     }
 
     #[cfg(windows)]
@@ -559,4 +590,21 @@ pub fn start_cursor_hitbox_poller(
     _hitbox: SharedHitbox,
     _is_quitting: Arc<AtomicBool>,
 ) {
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_and_island_fit_beside_each_other() {
+        for screen in [1536.0, 1920.0, 2560.0] {
+            let (left, middle) = side_by_side(screen);
+            assert!(left + SETTINGS_WIDTH < middle - WIDEST_ISLAND / 2.0, "{screen}");
+            assert!(middle + WIDEST_ISLAND / 2.0 < screen, "{screen}");
+        }
+        // Too narrow for the widest one: still on the screen, and right of the settings' middle.
+        let (left, middle) = side_by_side(1280.0);
+        assert!(left == 8.0 && middle > 960.0 && middle < 970.0);
+    }
 }

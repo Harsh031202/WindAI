@@ -1290,6 +1290,7 @@ body,
   position: absolute;
   top: -12px;
   left: calc(50% - 50vw);
+  transform-origin: top;
   width: 100vw;
   max-width: none;
   height: 100vh;

@@ -12,6 +12,7 @@ import {
 import { CaretLeft } from '@phosphor-icons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ISLAND_SPRING } from '@renderer/motion';
+import { trial } from '@renderer/utils/page';
 import { computeSecondPrecisionTimestamp } from '@renderer/utils/time';
 import { ScrollWheelClock, type TimeWheelValue } from './ScrollWheelClock';
 
@@ -88,7 +89,7 @@ export function AddTaskWizard({ long, inputRef, onCancel, onSave }: AddTaskWizar
     const el = inputRef.current;
     const mirror = mirrorRef.current;
     if (!el || !mirror) return;
-    const measured = mirror.getBoundingClientRect().width;
+    const measured = mirror.getBoundingClientRect().width / trial.get();
     const maxOffset = Math.max(0, el.clientWidth - 2);
     const nextX = Math.max(0, Math.min(measured - el.scrollLeft, maxOffset));
     setCaretX(nextX);

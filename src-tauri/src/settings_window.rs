@@ -1,4 +1,4 @@
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 #[cfg(windows)]
 use std::ffi::c_void;
@@ -18,6 +18,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_NCDESTROY, WM_NCPAINT, WS_BORDER, WS_CAPTION, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
     WS_DLGFRAME, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
+
+use crate::window_physics::{side_by_side, SETTINGS_EDGE};
 
 pub const SETTINGS_LABEL: &str = "settings";
 
@@ -88,7 +90,7 @@ pub fn open_or_focus_settings_window(app: &AppHandle) {
     let builder = WebviewWindowBuilder::new(app, SETTINGS_LABEL, url)
         .title("WindAI Settings")
         .inner_size(696.0, 506.0)
-        .center()
+        .center() // up and down; it moves to the left below
         .resizable(false)
         .maximizable(false)
         .minimizable(true)
@@ -97,11 +99,26 @@ pub fn open_or_focus_settings_window(app: &AppHandle) {
         .shadow(false)
         .skip_taskbar(false)
         .focused(true)
-        .visible(true);
+        .visible(false);
 
     let Ok(win) = builder.build() else {
         return;
     };
+
+    if let (Ok(Some(screen)), Ok(mut at)) = (win.primary_monitor(), win.outer_position()) {
+        let scale = screen.scale_factor().max(0.5);
+        let (left, _) = side_by_side(f64::from(screen.size().width) / scale);
+        at.x = screen.position().x + ((left - SETTINGS_EDGE) * scale) as i32;
+        let _ = win.set_position(at);
+    }
+
+    // However it closes, whatever was tried out and not saved is taken back.
+    let handle = app.clone();
+    win.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Destroyed) {
+            let _ = handle.emit("settings:preview", ());
+        }
+    });
 
     #[cfg(windows)]
     if let Ok(hwnd) = win.hwnd() {
