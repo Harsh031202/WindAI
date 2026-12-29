@@ -25,7 +25,8 @@ use windows::Win32::Storage::FileSystem::{
     FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 use windows::Win32::System::Threading::{
-    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+    GetCurrentProcess, GetCurrentThread, SetProcessWorkingSetSize, SetThreadPriority,
+    THREAD_PRIORITY_BELOW_NORMAL,
 };
 
 use crate::paths::user_home_dir;
@@ -37,6 +38,10 @@ const MAX_NEWEST: usize = 12;
 const FIRST_LISTING_AFTER: Duration = Duration::from_secs(60);
 /// Drives that are not watched, and folders nobody looks into, catch up this often.
 const LIST_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
+/// After the last search, the list no longer has to be at hand.
+const PUT_AWAY_AFTER: Duration = Duration::from_secs(60);
+/// Room for new files. Without it, the first one would copy the whole list to a larger place.
+const ROOM: usize = 1 << 16;
 const DRIVE_FIXED: u32 = 3;
 
 const DIR: u8 = 1;
@@ -66,7 +71,7 @@ struct Index {
     /// All names behind each other.
     names: String,
     entries: Vec<Entry>,
-    /// Folders by the hash of their path, to put a new file in its place.
+    /// Folders by the hash of their path, to put a new file in its place. Not those that are noise.
     folders: HashMap<u64, u32>,
 }
 
@@ -344,7 +349,9 @@ fn walk(index: &RwLock<Index>, todo: Todo) {
                             let child = index.push(name, at, *changed, flags);
                             if *dir {
                                 let path = path.join(name);
-                                index.folders.insert(path_key(&path), child);
+                                if flags & NOISE == 0 {
+                                    index.folders.insert(path_key(&path), child);
+                                }
                                 let inherited = flags & (NOISE | PROJECT);
                                 let list = if inherited != 0 { &mut rest } else { &mut own };
                                 list.push((path, child, inherited));
@@ -373,8 +380,9 @@ fn list_drives(index: &RwLock<Index>, drives: &[PathBuf]) {
     }
     walk(index, todo);
     if let Ok(mut index) = index.write() {
-        index.names.shrink_to_fit();
-        index.entries.shrink_to_fit();
+        let (names, entries) = (index.names.len(), index.entries.len());
+        index.names.shrink_to(names + 16 * ROOM);
+        index.entries.shrink_to(entries + ROOM);
     }
 }
 
@@ -388,7 +396,7 @@ fn add(index: &RwLock<Index>, path: &Path) {
         Some((at, index.entries[at as usize].flags))
     };
     // shortcut: new things in Windows' and programs' own folders wait for the next full listing.
-    let Some((at, flags)) = known(parent).filter(|(_, flags)| flags & NOISE == 0) else { return };
+    let Some((at, flags)) = known(parent) else { return };
     let Ok(meta) = fs::symlink_metadata(path) else { return };
     if is_skipped(&name) || is_noise(&name, parent.parent().is_none(), meta.file_attributes()) {
         return;
@@ -414,6 +422,12 @@ fn add(index: &RwLock<Index>, path: &Path) {
         // A folder that was moved or renamed brings its content along without a word.
         walk(index, Todo { own: vec![(path.to_path_buf(), child, inherited)], ..Default::default() });
     }
+}
+
+/// Lets Windows use the memory that nobody touches, which is nearly all of the list. What is needed again
+/// comes back by itself, page by page.
+fn put_away() {
+    let _ = unsafe { SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) };
 }
 
 fn fixed_drives() -> Vec<PathBuf> {
@@ -506,6 +520,8 @@ pub struct FileSearch {
     /// Replaced as a whole when everything is listed again.
     index: RwLock<Arc<RwLock<Index>>>,
     listing: AtomicBool,
+    /// The last search or listing, until the list is put away.
+    used: Mutex<Option<Instant>>,
     news: Mutex<Sender<News>>,
 }
 
@@ -516,6 +532,7 @@ impl FileSearch {
             index: RwLock::default(),
             // True until the first listing is over, so that the island keeps asking.
             listing: AtomicBool::new(true),
+            used: Mutex::default(),
             news: Mutex::new(news.clone()),
         });
         let keeper = Arc::clone(&search);
@@ -538,7 +555,7 @@ impl FileSearch {
         let mut listed = Instant::now();
         let mut missed = false;
         loop {
-            match inbox.recv_timeout(Duration::from_secs(3600)) {
+            match inbox.recv_timeout(PUT_AWAY_AFTER) {
                 Ok(News::Appeared(path)) => {
                     let index = self.index.read().map(|i| Arc::clone(&i));
                     if let Ok(index) = index {
@@ -553,6 +570,11 @@ impl FileSearch {
                 }
                 Ok(News::SearchOpened) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
+            }
+            if let Ok(mut used) = self.used.lock() {
+                if used.take_if(|at| at.elapsed() >= PUT_AWAY_AFTER).is_some() {
+                    put_away();
+                }
             }
         }
     }
@@ -574,9 +596,17 @@ impl FileSearch {
             publish();
         }
         self.listing.store(false, Ordering::SeqCst);
+        self.touch();
+    }
+
+    fn touch(&self) {
+        if let Ok(mut used) = self.used.lock() {
+            *used = Some(Instant::now());
+        }
     }
 
     fn find(&self, query: &str) -> Vec<FoundFile> {
+        self.touch();
         let Ok(index) = self.index.read().map(|i| Arc::clone(&i)) else { return Vec::new() };
         // More than needed: some are deleted by now, and a file saved again is in the list twice.
         let paths: Vec<PathBuf> = match index.read() {
@@ -824,6 +854,12 @@ mod tests {
         fs::write(dir.join("Two\\Deep\\third.txt"), "x").unwrap();
         add(&index, &dir.join("Two\\Deep\\third.txt"));
         assert_eq!(found("third"), [dir.join("Two\\Deep\\third.txt")]);
+
+        // New things among the noise wait for the next full listing.
+        fs::write(dir.join("One\\node_modules\\fourth.js"), "x").unwrap();
+        add(&index, &dir.join("One\\node_modules\\fourth.js"));
+        assert!(found("fourth").is_empty());
+        assert_eq!(found("node_modules"), [dir.join("One\\node_modules")]);
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -867,5 +903,11 @@ mod tests {
             let found = index.search(query, MAX_RESULTS * 5).len();
             println!("{query}: {found} shown, {:?}", start.elapsed());
         }
+        std::thread::sleep(Duration::from_secs(2)); // Task Manager shows the memory before and after
+        put_away();
+        std::thread::sleep(Duration::from_secs(2));
+        let start = Instant::now();
+        index.search("report", MAX_RESULTS * 5);
+        println!("first search after putting the list away: {:?}", start.elapsed());
     }
 }

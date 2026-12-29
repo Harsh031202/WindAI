@@ -43,6 +43,9 @@ notify = "8"
 windows-collections = "0.2"
 windows-core = "0.61"
 windows-future = "0.2"
+# The two versions Tauri uses itself.
+webview2-com = "0.39"
+webview2-core = { package = "windows-core", version = "0.62" }
 windows = { version = "0.61", features = [
     "Data_Pdf",
     "Devices_Bluetooth",

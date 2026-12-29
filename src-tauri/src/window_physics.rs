@@ -1,5 +1,5 @@
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -32,6 +32,8 @@ const TOP_OFFSET_PX: i32 = 0;
 const TOP_WAKE_STRIP_PX: f64 = 6.0;
 const TOP_WAKE_HALF_WIDTH: f64 = 110.0;
 const POLL_INTERVAL_MS: u64 = 16;
+/// Waking from it can drop a frame or two, so it waits until nobody keeps coming back.
+const SAVE_MEMORY_AFTER: Duration = Duration::from_secs(30);
 /// The settings and the see-through edge around them (settings_window.rs, SettingsApp.tsx).
 pub const SETTINGS_EDGE: f64 = 28.0;
 const SETTINGS_WIDTH: f64 = 640.0;
@@ -414,6 +416,46 @@ pub fn set_idle_sleep_impl(hitbox: &SharedHitbox, sleeping: bool) {
         set_click_through_raw(raw_to_ignore, true);
     }
 }
+
+/// Has the web view give back most of its memory once the island has been hidden for a while.
+/// The page keeps running, and gets its memory back when it wakes.
+#[cfg(windows)]
+pub fn save_memory_while_asleep(window: WebviewWindow, sleeping: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use webview2_core::Interface;
+
+    static TURN: AtomicU32 = AtomicU32::new(0);
+    let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn(async move {
+        if sleeping {
+            tokio::time::sleep(SAVE_MEMORY_AFTER).await;
+        }
+        let _ = window.with_webview(move |view| {
+            // Checked on the main thread, so that this never lands after a newer wake-up.
+            if TURN.load(Ordering::SeqCst) != turn {
+                return;
+            }
+            let level = if sleeping {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+            } else {
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+            };
+            // Fails on an old WebView2, which then simply keeps its memory.
+            let _ = unsafe {
+                view.controller()
+                    .CoreWebView2()
+                    .and_then(|page| page.cast::<ICoreWebView2_19>())
+                    .and_then(|page| page.SetMemoryUsageTargetLevel(level))
+            };
+        });
+    });
+}
+
+#[cfg(not(windows))]
+pub fn save_memory_while_asleep(_window: WebviewWindow, _sleeping: bool) {}
 
 fn cursor_in_bounds(
     cursor_x: i32,

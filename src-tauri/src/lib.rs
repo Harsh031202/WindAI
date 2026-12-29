@@ -508,8 +508,9 @@ fn set_ignore_mouse_events(_ignore: bool) {
 }
 
 #[tauri::command]
-fn set_idle_sleep(state: State<'_, AppState>, sleeping: bool) {
+fn set_idle_sleep(window: WebviewWindow, state: State<'_, AppState>, sleeping: bool) {
     window_physics::set_idle_sleep_impl(&state.hitbox, sleeping);
+    window_physics::save_memory_while_asleep(window, sleeping);
 }
 
 #[tauri::command]
