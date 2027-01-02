@@ -53,6 +53,7 @@
   let unboundScanTimer = null;
   let clearTimer = null;
   let lastSignature = '';
+  let lastLikeLog = '';
   let lastObservedHref = window.location.href;
   let hasEmittedActive = false;
   let titleObserver = null;
@@ -476,8 +477,9 @@
   function getInstagramRouteKind(pathname = window.location.pathname || '') {
     if (!isInstagramHost()) return null;
     const p = pathname || '/';
-    if (/^\/reels?(\/|$)/.test(p)) return 'reel';
-    if (/^\/(p|stories)\//.test(p)) return 'dedicated';
+    // A reel opened from a profile keeps the name in front: /name/reel/id/. /name/reels/ is only the overview.
+    if (/^\/reels?(\/|$)|^\/[^/]+\/reel\/[^/]/.test(p)) return 'reel';
+    if (/^\/(p|stories)\/|^\/[^/]+\/p\/[^/]/.test(p)) return 'dedicated';
     return 'blocked_feed';
   }
 
@@ -926,7 +928,7 @@
 
     if (sourceType === 'ytmusic') {
       const renderer = document.querySelector('ytmusic-player-bar ytmusic-like-button-renderer');
-      if (!renderer) return empty;
+      if (!renderer) return findNamedLikeButton(media, document.querySelector('ytmusic-player-bar'));
       const likeStatus = (renderer.getAttribute('like-status') || '').toUpperCase();
       const buttons = Array.from(renderer.querySelectorAll('button'));
       const likeBtn =
@@ -1002,7 +1004,57 @@
       return { canLike: true, isLiked, button: btn };
     }
 
-    return empty;
+    return findNamedLikeButton(media);
+  }
+
+  const LIKE_NAME =
+    /^(like|unlike|liked|love|favou?rite|remove like|(add to|save to|remove from) (your )?(favou?rites?|likes|liked|library))\b/i;
+
+  function likeName(el) {
+    const name = el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || '';
+    return name.trim().slice(0, 80);
+  }
+
+  /**
+   * On any other site: the like button right at the video, or in the player bar of a music page.
+   * A like is public, so a button that could belong to something else is left alone.
+   */
+  function findNamedLikeButton(media, bar) {
+    const likesIn = (root) =>
+      Array.from(root.querySelectorAll('button, [role="button"]')).filter((el) => {
+        const name = likeName(el);
+        return LIKE_NAME.test(name) && !/comment|reply/i.test(name) && isElementVisible(el);
+      });
+    const answer = (found) => {
+      if (found.length !== 1) return { canLike: false, isLiked: false, button: null };
+      const [button] = found;
+      const isLiked =
+        button.getAttribute('aria-pressed') === 'true' ||
+        button.getAttribute('aria-checked') === 'true' ||
+        /^(unlike|liked|remove)\b/i.test(likeName(button));
+      return { canLike: true, isLiked, button };
+    };
+    if (bar) return answer(likesIn(bar));
+    if (media && media.tagName === 'VIDEO' && isElementVisible(media)) {
+      for (let el = media.parentElement; el && el !== document.body; el = el.parentElement) {
+        if (el.querySelectorAll('video').length > 1) break;
+        const found = likesIn(el);
+        if (found.length > 0) return answer(found);
+      }
+      return answer([]);
+    }
+    // Music pages play without a picture; their controls stay on screen while the page scrolls.
+    const inBar = (el) => {
+      for (let cur = el; cur && cur !== document.body; cur = cur.parentElement) {
+        const { position } = window.getComputedStyle(cur);
+        if (position === 'fixed' || position === 'sticky') {
+          const { height, bottom } = cur.getBoundingClientRect();
+          return height > 0 && height < 200 && bottom > window.innerHeight / 2;
+        }
+      }
+      return false;
+    };
+    return answer(likesIn(document).filter(inBar));
   }
 
   function findScrollableReelContainer(media) {
@@ -1777,6 +1829,11 @@
     }
 
     syncTimers(true, snap.status === 'playing');
+    const likeLog = `media-like site=${snap.sourceLabel} button=${snap.canLike}`;
+    if (IS_TOP_FRAME && likeLog !== lastLikeLog) {
+      lastLikeLog = likeLog;
+      sendMessageSafe({ type: 'insta-passive-log', line: likeLog });
+    }
     const sig = `${snap.sourceType}|${snap.title}|${snap.artist}|${snap.status}|${snap.durationSec}|${snap.isLive ? 1 : 0}|${snap.isAtLiveEdge ? 1 : 0}|${snap.isShortForm ? 1 : 0}|${snap.canLike ? 1 : 0}|${snap.isLiked ? 1 : 0}|${snap.isMuted ? 1 : 0}|${snap.thumbnailUrl || ''}|${Math.floor(snap.positionSec / (isHeartbeat ? 1 : 0.25))}`;
     if (!isHeartbeat && sig === lastSignature) return;
 

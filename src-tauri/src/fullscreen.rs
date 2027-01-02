@@ -20,7 +20,7 @@ use crate::{focus_timer, AppState};
 const LOOK_EVERY: Duration = Duration::from_millis(500);
 
 /// The desktop, the taskbar, Start, search and Alt+Tab fill the screen as well.
-const SHELL: [&str; 6] = [
+pub(crate) const SHELL: [&str; 6] = [
     "Progman",
     "WorkerW",
     "Shell_TrayWnd",
@@ -57,7 +57,7 @@ pub fn watch(app: AppHandle) {
 }
 
 /// None while nothing or WindAI itself is in front: opening the island over a game changes nothing.
-unsafe fn front_is_fullscreen() -> Option<bool> {
+pub(crate) unsafe fn front_is_fullscreen() -> Option<bool> {
     let front = GetForegroundWindow();
     let mut process = 0;
     GetWindowThreadProcessId(front, Some(&mut process));

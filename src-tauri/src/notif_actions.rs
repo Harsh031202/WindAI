@@ -3,7 +3,8 @@
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::types::{NotificationItem, NotificationReplyResult, ReplyPlatform};
+use crate::chrome_bridge::log_notif_debug_ext;
+use crate::types::{ChromeSiteCategory, NotificationItem, NotificationReplyResult, ReplyPlatform};
 use crate::{chat_quiet, shelf, AppState};
 
 /// Marks the chat as read in its open tab. Its messages then leave the island.
@@ -36,10 +37,7 @@ pub async fn mark_chat_read(
     };
     let result = state.chrome_bridge.send_mark_read(&meta).await;
     if result.ok {
-        if let Ok(mut list) = state.notifications.lock() {
-            list.retain(|n| !ids.contains(&n.id));
-            let _ = app.emit("notifications:updated", &*list);
-        }
+        remove(&app, |n| ids.contains(&n.id));
     }
     Ok(result)
 }
@@ -54,9 +52,37 @@ pub fn copy_mail_code(state: State<'_, AppState>, id: String) -> bool {
 
 #[tauri::command]
 pub fn open_mail_link(app: AppHandle, id: String) -> bool {
-    find(&app.state::<AppState>(), &id)
+    let state = app.state::<AppState>();
+    let opened = find(&state, &id)
         .and_then(|item| item.mail_link)
-        .is_some_and(|link| app.opener().open_url(link, None::<&str>).is_ok())
+        .is_some_and(|link| app.opener().open_url(link, None::<&str>).is_ok());
+    if opened {
+        remove(&app, |n| n.id == id);
+    }
+    opened
+}
+
+/// These emails were read or deleted, on any device.
+pub fn mail_read(app: &AppHandle, ids: &[String]) {
+    let is_read = |n: &NotificationItem| {
+        n.site_category == ChromeSiteCategory::Gmail && n.thread_id.as_ref().is_some_and(|id| ids.contains(id))
+    };
+    let count = remove(app, is_read);
+    log_notif_debug_ext(&format!("mail-read emails={} messages={count}", ids.len()));
+}
+
+/// Takes notifications out of the inbox. The history keeps them.
+fn remove(app: &AppHandle, done: impl Fn(&NotificationItem) -> bool) -> usize {
+    let state = app.state::<AppState>();
+    let Ok(mut list) = state.notifications.lock() else {
+        return 0;
+    };
+    let before = list.len();
+    list.retain(|n| !done(n));
+    if list.len() < before {
+        let _ = app.emit("notifications:updated", &*list);
+    }
+    before - list.len()
 }
 
 fn find(state: &AppState, id: &str) -> Option<NotificationItem> {

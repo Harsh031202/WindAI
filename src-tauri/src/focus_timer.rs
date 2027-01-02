@@ -14,6 +14,8 @@ use crate::{fullscreen, tray, AppState};
 /// Raised by every call, so an older countdown knows it is no longer wanted.
 static RUN: AtomicU32 = AtomicU32::new(0);
 static FOCUSING: AtomicBool = AtomicBool::new(false);
+/// The Quiet button. Like the others it ends with WindAI.
+static SILENT: AtomicBool = AtomicBool::new(false);
 
 /// Running: quiet with an end (epoch milliseconds). Paused: quiet without one. Stopped: neither.
 #[tauri::command]
@@ -46,11 +48,26 @@ async fn set_quiet(app: &AppHandle, quiet: bool) -> Result<(), String> {
     off_main(move || update_quiet(&app)).await
 }
 
-/// Quiet while the timer runs or something is in fullscreen.
+/// Running or paused.
+pub fn is_on() -> bool {
+    FOCUSING.load(Ordering::SeqCst)
+}
+
+pub fn is_silent() -> bool {
+    SILENT.load(Ordering::SeqCst)
+}
+
+/// May block for a moment.
+pub fn set_silent(app: &AppHandle, on: bool) {
+    SILENT.store(on, Ordering::SeqCst);
+    update_quiet(app);
+}
+
+/// Quiet while the timer runs, the Quiet button is on or something is in fullscreen.
 pub fn update_quiet(app: &AppHandle) {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _guard = ONE_AT_A_TIME.lock();
-    let quiet = FOCUSING.load(Ordering::SeqCst) || fullscreen::is_fullscreen_quiet();
+    let quiet = FOCUSING.load(Ordering::SeqCst) || is_silent() || fullscreen::is_fullscreen_quiet();
     let state = app.state::<AppState>();
     if state.notif_suppressor.is_quiet() != quiet {
         state.notif_suppressor.set_quiet(quiet);

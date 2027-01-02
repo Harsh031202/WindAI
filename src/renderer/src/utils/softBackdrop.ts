@@ -117,7 +117,7 @@ function buildOrbitalEdgeTexture(r: number, g: number, b: number): string | null
 /**
  * Generates a static pre-blurred 420x210 backdrop, a 240x240 orbital edge blur texture,
  * and extracts a dominant accent color from a 16x16 sample once per thumbnail change.
- * Fetches HTTPS thumbnails via Electron main IPC to satisfy CSP and avoid canvas taint.
+ * Fetches HTTPS thumbnails through the app to satisfy CSP and avoid canvas taint.
  */
 export function useSoftBackdrop(thumbnailUrl: string | null | undefined): SoftBackdropResult {
   const resolvedDataUrl = useResolvedThumbnail(thumbnailUrl);

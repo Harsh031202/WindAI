@@ -1,0 +1,268 @@
+# What the model learns to say in WindAI's own words: "what WindAI understands = what people say | what people say".
+# {long} a time span, {skip} a short one, {music} a kind of music or who made it, {when} a time, {todo} something to do, {words} any words, {page} a page of Windows' settings.
+# voice_more.rs checks that every left side means something.
+
+# The video and music
+skip forward = skip ahead a bit | jump ahead in this video | this part is boring, skip ahead | move the video forward | fast forward this for me | go a little further in the video | hop forward a bit in the video | skip this part | get past this part | can we skip this bit
+rewind = I missed that, go back a little | what did he just say, rewind | go back a few seconds | take the video back a bit | rewind it slightly | back it up a little, I missed something | play that part again | show me that bit again | I didn't catch that part, go back | run it back a little
+skip forward {skip} = go {skip} ahead | jump {skip} forward | move the video {skip} ahead | fast forward by {skip} | go {skip} further | {skip} forward please | take it {skip} ahead | push the video forward {skip}
+go back {skip} = rewind by {skip} | jump {skip} back | take the video back {skip} | go {skip} earlier | {skip} back please | back up the video by {skip} | replay the last {skip} | show me the last {skip} again
+restart the video = start this over | play this from the very beginning | I want to watch this again from the top | take me back to the start of the video | begin the video again | let's watch it from the start | from the top please, the whole video | go to the very beginning of this song | play this whole thing again
+turn on captions = I want to read what they say | show me the words they are saying | put subtitles on this | can I get subtitles | I need subtitles for this video | give me captions | let me read along with the video | I can't understand them, add subtitles | switch subtitles on for this | display the subtitles
+turn off captions = I don't need subtitles anymore | take the subtitles away | no more captions | hide the words under the video | the captions are in the way | get the subtitles off the screen | lose the subtitles | stop showing the captions
+play it at double speed = play this twice as fast | watch it at two times speed | make it go twice as fast | double the speed of this video | run the video at double pace
+play it at normal speed = go back to the usual speed | make the video speed normal again | reset the playback speed | the usual pace please, for this video | stop playing it so fast, normal speed
+play it at half speed = play it at fifty percent speed | cut the playback speed in half | half as fast please | run this video at half pace
+speed up the video = he talks so slowly, make it faster | play this a bit faster | the video is too slow, speed it up | quicken the video | increase the playback speed | they speak too slowly in this video | let it run faster
+slow down the video = he talks too fast, slow it down | play this a bit slower | the video goes too fast | decrease the playback speed | they speak too quickly in this video | let the video run slower | can you slow the playback down
+make the video full screen = I want the video on the whole screen | blow up this video to the full screen | let me watch this on the entire screen | the video is too small, fill the screen | show the movie in full size | enlarge the video to full screen | put the movie across the whole screen
+exit full screen = get me out of full screen | I don't want this in full screen anymore | make the video normal size again | back to the small video | bring back the window around the video | shrink the video back | leave the full screen view
+what song is this = who is singing this | do you know this song | tell me the name of this track | what am I listening to | what is this tune called | which artist is this | I like this song, what is it | what's this music
+play some {music} = put on some {music} | I want to listen to {music} | let's hear some {music} | I'm in the mood for {music} | can we have some {music} | get some {music} going | I'd love to hear {music} | give me some {music} to listen to | find some {music} and play it | {music} would be nice now, play it
+shuffle my music = play these songs in any order | mix the songs up | I want random songs | shuffle this playlist | play the album in random order | surprise me with the order of the songs | put the songs in a random order | stop playing them in the same order
+turn off shuffle = play the songs in the right order | no more random order | stop mixing up my songs | put the songs back in order | I want the album in its real order | don't play my songs in random order
+repeat this song = play this song over and over | keep playing this song again and again | I want to hear this one on a loop | put this track on loop | loop the song for me | this song forever please | don't stop playing this one, repeat it
+turn off repeat = stop playing the same song over and over | don't repeat this song anymore | I'm tired of this song repeating | take this song off repeat | end the loop | no more looping
+turn on theater mode = make the player wider | use the wide player | widen the video player | cinema view please | switch the player to the wide view
+put the video in the corner = shrink the video to the mini player | keep the video small while I read | use the little player | make the player tiny in the corner
+
+# Windows
+move this window to the left = put this app on the left half | I want this on the left side of my screen | push this window over to the left | stick this to the left | dock this window left | place the window on the left hand side | left half of the screen for this one | shove this over to the left side
+move this window to the right = put this app on the right half | I want this on the right side of my screen | push this window over to the right | stick this to the right | dock this window right | place the window on the right hand side | right half of the screen for this one | shove this over to the right side
+show the desktop = get everything out of the way | let me see my desktop | hide all of these windows | I want to see my desktop icons | clear my screen of windows | minimize all my apps | put all the windows down | take me to the desktop | too many windows, hide them all | everything down please
+bring all my windows back = where did my windows go, bring them back | put my windows back up | restore everything I minimized | show all the windows again | I want my windows back | undo minimizing everything
+show all open windows = what do I have open | let me see all my open apps | which programs are open right now | give me an overview of my windows | lay out all the windows | show me everything that is running on my screen | I lost a window, show them all
+switch to the last app = take me back to the app I was in | go back to the other window | flip to the previous program | return to what I was using before | the app before this one | switch back to where I was | jump back to my last window
+move this window to the other monitor = put this on my second screen | send this over to the other screen | I want this on my other display | throw this window on the next monitor | shift this app to the second monitor | use the other screen for this window
+open a new desktop = give me another desktop | I need a fresh desktop | make me an extra workspace, a new desktop | add a second virtual desktop | start another desktop
+next desktop = go one desktop over | switch to the desktop on the right | show me the desktop after this | move over to the following desktop
+previous desktop = go back one desktop | switch to the desktop on the left | show me the desktop before this | return to my other desktop
+close this desktop = get rid of this desktop | I don't need this virtual desktop | remove the desktop I'm on | shut this virtual desktop
+open the start menu = show me the start menu | press the windows button for the menu | bring up the start menu | pop open the start menu
+open task manager = which program is using all my memory | something is frozen, show the task manager | what is slowing my computer down | bring up the task manager | let me see running processes | how much memory is being used | my PC is so slow, what is eating it up | show me the CPU usage
+open file explorer = let me browse my files | bring up my files | I want to look through my files | show me the file explorer | open a folder window
+open quick settings = show me the quick settings panel | bring up the quick settings | open that little settings panel by the clock
+open the notification center = show the windows notification panel | open the panel with all the windows notifications | bring up the notification center
+show the widgets = bring up the widgets board | let me see my widgets | open the widget panel
+extend my screen = I plugged in a projector | show my screen on the projector | set up the second monitor | use both screens | how do I get this on the projector | mirror my display on the other screen
+cast this to the TV = put this on my television | show this on the TV | send my screen to the TV | I want to see this on the big TV | stream this to the television | connect wirelessly to the TV
+switch the audio to my headphones = play the sound through my headphones | I want to hear it in my earbuds | the sound comes out of the wrong speaker | use the other speakers | change where the sound comes out | send the sound to my speakers | sound should come from the headset | pick another speaker
+turn on live captions = write down what people say on my screen | show text for everything I hear | caption all the sound on my PC | I'm hard of hearing, turn on live captions
+turn on the magnifier = I need a magnifying glass | enlarge part of the screen | bring up the magnifying glass | everything is tiny, magnify it
+close the magnifier = put the magnifying glass away | stop magnifying | I don't need the magnifier now | take the magnifier off
+show the on-screen keyboard = I need a keyboard on the screen | give me a keyboard I can click | my keyboard is broken, show one on screen | bring up the virtual keyboard | let me type with the mouse
+take a screenshot of an area = I only want a picture of part of the screen | cut out a piece of the screen | let me select what to capture | grab just this section of the screen | crop a screenshot | clip part of my screen
+start recording the screen = film my screen | make a video of what I'm doing | capture a video of my screen | I want to record what I do here | begin a screen recording | screen record this
+open the clipboard history = what did I copy earlier | show me the things I copied | let me see my older copies | I copied something before, where is it | list everything I copied
+open the emoji panel = I want to add a smiley | let me pick an emoji | give me some emojis | insert a smiley face | where are the emojis
+
+# The browser
+zoom in = I can't read this, make it bigger | the letters are too small | enlarge the page | magnify this page | this website is tiny | make everything on this page larger | bring the page closer | the text is so small here | bigger please, I can't read that
+zoom out = everything is too big on this page | shrink the page | fit more on the page | the letters on this site are huge | make this page smaller | show more of the page at once, zoom it out | make the website smaller
+reset the zoom = put the page back to a hundred percent | normal page size please | undo the zooming | the zoom is all messed up | regular size for this page | back to the original size of the page
+bookmark this page = save this page for later | remember this website | I want to come back to this page | keep this site in my favorites | star this page | mark this page so I can find it again | add this website to my favourites | don't let me lose this page
+show my bookmarks = where are the pages I saved | let me see my saved pages | open my favorites | which sites did I bookmark | pull up the bookmarks
+show the bookmarks bar = hide the bar with my bookmarks | put my bookmarks under the address bar | take away the favorites bar | I want to see the bookmarks bar
+open my browsing history = which websites did I visit | what was I looking at yesterday in the browser | show me the sites I have been on | find a page I visited earlier in my history | where was I online today | let me see my history
+clear my browsing history = delete the list of websites I visited | wipe my browser history | nobody should see which sites I visited | remove my cookies and cache | forget all the pages I opened | delete my cookies | empty the browser cache | cover my tracks in the browser
+open a private window = I want to browse in secret | start a window that doesn't save history | go incognito | give me an incognito tab | don't record what I browse now, private window | private browsing please | open one of those secret browser windows
+show my browser downloads = what did I download in the browser | open the list of downloads in Chrome | see the files the browser downloaded
+print this page = I need this on paper | put this on paper | send this to the printer | make a printout | I want a hard copy of this | get this page printed | print it out | run this through the printer
+open a new window = one more window please | give me another window of this | I need a second window | start a fresh window
+duplicate this tab = open this same page in another tab | I need this page twice | make a copy of this tab | clone the tab | give me two of this tab
+copy the link = I want to send someone this page, copy its address | grab the URL | copy the web address | take the link of this video | get me the link to this page | put this page's address on my clipboard | copy the URL up there
+go to the home page = take me to my start page | back to the browser's home page | bring me to the homepage | open the page my browser starts with
+close the other tabs = I only need this tab, close the rest | shut every tab apart from this one | clear out my other tabs | leave just this tab open | the other tabs can go | close all the tabs I'm not looking at | too many tabs, keep only the one I'm on
+show all open tabs = which tabs do I have open | I have too many tabs, list them | give me a list of my tabs | let me search through my tabs | I can't find my tab, show them all
+open developer tools = I want to inspect this page | show me the console | let me see the code behind this page | bring up the inspector
+hard refresh = reload everything from scratch | the page shows old stuff, really refresh it | refresh and ignore the cache | load a completely fresh copy of this page
+go to the address bar = put the cursor in the address bar | I want to type a web address | let me enter a website | jump up to the URL bar
+find {words} on this page = where does it say {words} on this page | does this page mention {words} | look for {words} in this article | is {words} anywhere on here | show me where {words} is on this page | find the part about {words} on this page | highlight {words} on the page | take me to {words} in this document | scan the page for {words} | where is {words} in this text
+next match = show me the next place it appears | where else is it on the page | the next one it found | next hit please
+previous match = go back to the match before | the one it found before this | back to the last place it was found
+
+# Writing
+start typing = write down what I'm about to say | I want to dictate something | type along while I talk | let me speak and you type | write as I speak | take this down for me | I'll talk, you write | turn my speech into text | I want to write with my voice | begin writing what I tell you
+new line = go down a line | drop to the next line | put this on a new line | break the line here | next line please | continue on the line below | move down to a fresh line
+new paragraph = begin another paragraph | leave a gap and start a new paragraph | next paragraph | start writing a fresh paragraph | make a paragraph break here
+delete the last word = take back the last word | that last word was wrong | scratch the last word | get rid of the word I just wrote | remove the word before this | oops, not that word | drop the last word | erase that one word at the end
+delete the next word = remove the word after the cursor | get rid of the following word | take out the word that comes next
+delete this line = get rid of this line | take this line out | I don't want this line | this line can go | remove the line I'm on | wipe out the whole line | scrap this line
+delete this paragraph = get rid of this paragraph | take this paragraph out | this paragraph can go | remove the paragraph I'm in | I don't like this paragraph, delete it
+select the last word = mark the word before the cursor | highlight the word I just typed | grab the last word
+select this word = mark the word I'm on | highlight the word at the cursor | pick this one word
+select this line = mark the whole line | highlight the line I'm on | grab this entire line
+select the last line = mark the line at the bottom | highlight the final line | grab the very last line
+select this paragraph = mark this paragraph | highlight the paragraph I'm in | grab this entire paragraph
+select everything after this = mark all the text from here on | highlight the rest of the text | select from the cursor to the end | grab everything below here
+select everything before this = mark all the text up to here | highlight everything above the cursor | select from the start to the cursor | grab everything above here
+go to the end of the line = put the cursor at the end of this line | jump to where this line ends | move to the last letter of the line
+go to the start of the line = put the cursor at the front of this line | jump to where this line begins | move to the first letter of the line
+go to the start of the document = put the cursor at the very beginning of my text | jump to the first line of the document | I want to write something at the top of the text | move the cursor up to where the text begins
+go to the end of the document = put the cursor after everything I wrote | jump to the last line of the document | I want to keep writing at the bottom of the text | move the cursor to where the text stops
+go to the next word = move one word ahead | cursor one word to the right | hop over this word
+go to the previous word = move one word back | cursor one word to the left | hop back a word
+make this bold = I want this in bold | thicker letters please | make these words stand out in bold | put that in bold letters | bold this part | the title should be bold | give me bold text
+make this italic = I want this in italics | slant these letters | put that in italics | write this slanted | these words should be italic
+underline this = put a line under this | I want this underlined | draw a line under these words | give the title an underline
+find and replace = I want to change a word everywhere | swap one word for another in the whole text | replace a word in the document | change all of these words at once
+paste without formatting = paste only the words | paste it without the colors and fonts | insert just the plain text | paste it so it looks like the rest of my text | drop the text in without its style
+insert a link = put a hyperlink here | turn these words into a link | I want this text to be a link | add a web link to this
+increase the font size = I want bigger letters in my document | use a larger font | the font in my document is too small | make the letters of this text larger | size up the font
+decrease the font size = I want smaller letters in my document | use a smaller font | the font in my document is too big | make the letters of this text smaller | size down the font
+
+# Slides
+next slide = on to the next slide | show the slide after this | advance the slides | one slide forward | let's move on to the following slide
+previous slide = back to the slide before | show that last slide again | one slide back | return to the earlier slide
+start the slideshow = begin my presentation | let's present these slides | show my slides in full screen | I'm ready to present | put the slides up
+stop the slideshow = end my presentation | get out of the slideshow | I'm done presenting | close the presentation view
+
+# WindAI's own
+set a timer for {long} = count down {long} | give me {long} on the clock | tell me when {long} are over | let me know after {long} | I need a {long} timer | time {long} for me | start counting down from {long} | ping me in {long} | the pasta needs {long}, start a timer | {long} timer please | put {long} on the timer
+start a focus session = I want to concentrate | help me focus | time to get some work done, start focusing | let me work without distractions | begin a pomodoro | start a work session | I need to study now, focus time
+focus for {long} = I want to concentrate for {long} | let me work in peace for {long} | study session of {long} | do a {long} focus session | block out distractions for {long}
+pause the timer = hold the timer | freeze the countdown | stop the clock for a moment, pause the timer | let the timer wait
+resume the timer = let the timer run again | carry on with the countdown | keep the timer going | the timer can go on
+stop the timer = I don't need the timer anymore | get rid of the countdown | forget the timer | call off the timer | quit the focus session | I'm done focusing
+remind me to {todo} {when} = don't let me forget to {todo} {when} | {when} remind me to {todo} | I have to {todo} {when}, remind me | make sure I {todo} {when} | tell me to {todo} {when} | give me a reminder {when} to {todo} | I need to remember to {todo} {when} | set a reminder to {todo} {when} | nudge me {when} to {todo} | help me remember to {todo} {when}
+add {todo} to my to do list = write down that I have to {todo} | put {todo} on my list | note that I need to {todo} | I must not forget to {todo}, put it on my list | make a task, {todo} | new to do, {todo} | jot down {todo} as a task | {todo}, add that to my tasks | keep a note to {todo} on my list
+show my tasks = what do I still have to do | what's on my plate today | read me my to do list | let me see my reminders | which tasks are left | pull up my list of things to do | what have I got to do today | anything I should be doing
+show my notifications = did anyone write to me | has somebody messaged me | what came in while I was away | let me see my messages | is there anything new for me | catch me up on my notifications | did I get any mail | who wrote to me
+what's the weather = do I need a jacket | is it nice outside | how hot is it out there | should I wear a coat today | what's it like outside | how many degrees is it outside | tell me about today's weather | is it freezing out there | is it sunny
+will it rain today = should I take an umbrella | is there rain coming today | am I going to get wet today | any rain today | could it rain later today
+will it rain tomorrow = should I plan for rain tomorrow | is there rain coming tomorrow | any rain tomorrow | could it rain tomorrow | will tomorrow be dry | do I need my umbrella tomorrow
+how much battery is left = will my laptop last much longer | do I need to plug in | how long till my battery is empty | is my battery almost dead | how full is my battery | check the charge | am I running low on battery | what's my battery at
+what time is it = tell me the time please | do you know what time it is | how late is it | could you tell me the time | give me the time | check the time for me
+what's the date = which day is it today | tell me today's date | what's today | is it Monday today | which date do we have | what day of the month is it
+open WindAI settings = change how you look | let me adjust WindAI | show me your options | take me to your settings | I want to change your settings
+hide the island = get out of my way | disappear for now | hide that thing at the top of my screen | I don't want to see you now | make yourself invisible
+stop listening = you can stop listening now | don't listen to me anymore | I'm done talking to you | turn your ears off | that will be all, stop listening | close your ears | end voice mode
+
+# The PC
+put the computer to sleep = let the laptop rest | I'm going to bed, sleep mode for the computer | send my PC to sleep | make the laptop take a nap | suspend the computer | the computer can sleep now | good night computer
+shut down the computer = power off my laptop | I'm done for today, switch off the PC | turn this machine off | kill the power on this PC | close everything and turn the computer off | power the PC down | end the day, shut the laptop down completely
+restart the computer = turn the PC off and on again | reboot my machine | give the laptop a fresh start, reboot it | my computer acts weird, restart it | boot the computer again | do a reboot
+turn on dark mode = make windows black | white backgrounds hurt my eyes, go dark | dark colors please | I want everything in dark colors | use the night theme | switch my PC to the dark theme | change the look of windows to dark
+turn on light mode = make windows white again | I want bright colors for windows | go back to the light theme | no more dark theme | use the day theme | change the look of windows to light
+open {page} settings = where do I change {page} | take me to the {page} settings | bring up the settings for {page} | I want to change the {page} settings | go to the page for {page} in settings | show me the options for {page} | get me to the {page} page of the settings | adjust {page} in the settings
+turn on night light = make the screen warmer | less blue light please | the screen is too blue at night | give the display a warm color | turn off the night light
+turn on do not disturb = no more pop-ups please | nobody should bother me now | stop showing me notifications | silence my notifications | I don't want to be disturbed | let notifications come through again
+turn on airplane mode = I'm on a plane, switch everything wireless off | flight mode please | cut all wireless connections | turn flight mode off again
+turn on the hotspot = share my internet with my phone | let my phone use this connection | make this PC a hotspot | my friend needs my internet, open a hotspot
+turn on battery saver = save some battery | make my battery last longer | use less power | go easy on the battery
+change my wallpaper = I want another background picture | put a new picture on my desktop background | my desktop looks boring, new wallpaper | set a different background
+check for updates = is my windows up to date | are there any new updates | update windows | see if there is an update for my PC
+set an alarm = wake me up tomorrow | wake me at seven | I have to get up early, set an alarm | make sure I wake up at six | I need an alarm for the morning
+change my password = I want a new PIN for my PC | make my login safer | let me use my fingerprint to sign in | I need another password for this computer
+
+# Files
+rename this file = I want to call this something else | this file needs a better name | let me change what this is called | the name of this file is wrong, let me fix it | give this another name | this folder needs a different name
+create a new folder = I need a place for these files | give me an empty folder | put a fresh folder here | let me have another folder in here | I want a folder for my photos here | one more folder please
+create a folder called {words} = I need a folder named {words} | put a folder named {words} here | give me a folder with the name {words} | a new folder, name it {words} | make me a {words} folder
+delete this file = I don't need this file anymore | throw this file away | this file can go | this picture is bad, throw it away | bin this file | put this file in the trash | put this in the recycle bin
+show hidden files = some files are invisible, show them | let me see the files that Windows hides | I want to see every file, hidden ones too | reveal the hidden files | where are the invisible files
+hide hidden files = put the hidden files away again | I don't want to see the hidden files | make the hidden files invisible again
+show file extensions = I want to see if it's a jpg or a png | let me see what type each file is | show the endings of the file names | what kind of files are these, show the endings
+empty the recycle bin = take out the trash on my computer | throw away everything in the recycle bin | the recycle bin is full | get rid of what's in the trash can | delete the trash for good
+open the recycle bin = let me look in the trash | I deleted something by mistake, show me the bin | what did I throw away | let me see the deleted files
+open my latest download = what did I just download, open it | open the thing I downloaded a minute ago | show me what just finished downloading | get me the file that I just downloaded | where is my download, open it
+open my last screenshot = show me the screenshot that I just took | let me see that screenshot | bring up the picture I just took of the screen
+sort by name = put these in alphabetical order | order the files from A to Z | I want these files by name
+sort by date = put the newest files at the top | show the files that I changed last first | order these files by when I made them
+sort by size = put the biggest files first | which files are the largest here, sort them | order these by how big they are
+
+# More about windows
+close everything except this = I only want this window | get rid of all the other windows | too many windows, keep only this one | close whatever else is open | leave just this one open and close the rest
+put this window in the top left corner = this goes in the upper left | tuck this window into the top left | give this window the upper left quarter of the screen
+put this window in the top right corner = this goes in the upper right | tuck this window into the top right | give this window the upper right quarter of the screen
+put this window in the bottom left corner = this goes in the lower left | tuck this window into the bottom left | give this window the lower left quarter of the screen
+put this window in the bottom right corner = this goes in the lower right | tuck this window into the bottom right | give this window the lower right quarter of the screen
+center this window = I want this window in the middle | bring this window to the middle of the screen | this window should be in the center
+make this window smaller = this window takes up too much room | this window is too big | I need this window a bit smaller
+keep this window on top = don't let other windows cover this | this window has to stay in front | I always want to see this window | make this one stay above everything | leave this floating over the others
+stop keeping this window on top = this doesn't have to stay in front anymore | let other windows cover this one again | this one doesn't need to be on top anymore
+restore this window = make this window the size it was | give this window its old size back | this doesn't have to fill the screen anymore
+turn off the screen = I don't need the display for now | let the screen go dark but keep the PC running | black out the monitor | make the monitor go dark
+sign out of windows = someone else wants to use this PC, log me out | get me out of my windows account | end my windows session
+hibernate the computer = save everything and power off completely | put the laptop in deep sleep | let the PC hibernate for the night
+shut down the computer in {long} = I'm going to bed, turn the PC off in {long} | the computer should be off in {long} | let it run for {long} and then shut down the PC | power the laptop off after {long}
+cancel the shutdown = don't turn the PC off after all | I changed my mind, leave the computer on | stop it from shutting down | the PC should stay on
+
+# What the PC knows
+what's my IP address = I need the address of this computer on the network | tell me the IP of this laptop | which IP do I have
+which wifi am I on = what network is this computer on | tell me what I'm connected to | is this our wifi or the neighbours' | what's this network called
+how much space is left = is my disk full | do I have room for a big game | can I still save a lot of files on this PC | am I running out of storage | is there enough space on my drive
+how much memory is being used = is my RAM full | am I out of memory | how full is my RAM | is something eating all my memory
+what's my cpu usage = is the processor busy | why is my fan so loud, check the processor | how hard is the computer working | is something slowing down my PC
+how long has the computer been on = when did I start this PC | since when is this laptop running | for how long has this been running
+what version of windows is this = do I have Windows 10 or 11 | which Windows is on this laptop | how new is my Windows
+what's the name of this computer = how is this PC called on the network | what did I name this computer | under which name do others see this laptop
+clear my clipboard = forget what I copied | nobody should see what I copied | delete what's in the clipboard
+
+# More about the browser
+open my browser extensions = show me what's installed in my browser | I want to remove an add-on from Chrome | where are my add-ons
+open my saved passwords = I forgot a password, show me the saved ones | where does Chrome keep my passwords | which passwords did I save in the browser
+pin this tab = keep this tab at the front of the bar | I always need this tab, fix it in place | make this tab small and keep it there | stick this tab to the left
+unpin this tab = this tab doesn't have to stay pinned | let go of this pinned tab | take the pin off this tab
+mute this tab = this website is making noise, shut it up | no more sound from this page | silence this site but nothing else | the ad on this page is loud, mute the tab
+unmute this tab = let me hear this website again | give this tab its sound back | I want to hear this page again
+close the tabs to the right = get rid of all tabs after this one | I don't need any of the tabs on the right | everything to the right of this tab can go
+move this tab to a new window = I want this page in its own window | pull this tab out | give this tab a window of its own | split this tab off
+translate this page = I can't read this language | this website is in Spanish, I want it in English | what does this page say in English | put this site into English | I don't understand this language, translate the page
+keep scrolling = gradually scroll down this page | scroll by itself so I can read along | keep the page moving slowly | let it scroll on its own | slowly scroll this article for me | auto scroll this page | keep scrolling down until I say stop
+scroll to the middle = take me halfway down this page | jump to the center of the page | somewhere in the middle of this page please
+skip the ad = get me past this ad | I don't want to watch this advertisement | enough of this commercial | make the ad go away, I want the video
+accept the cookies = yes to the cookies | that cookie banner is in the way, accept it | I'm fine with cookies | let them have their cookies
+reject the cookies = no cookies please | I don't want their cookies | say no to the cookies on this site
+skip the intro = I know the opening, get past it | not this theme song again, go past it | go straight to the episode
+play the next episode = I want to see what happens next, another episode | keep watching this series | on to the next one in this show
+like this video = give this video a thumbs up | I love this video, tell them | put a like on this | this one gets a like from me
+dislike this video = give this video a thumbs down | I hate this video, tell them | this one gets a dislike from me
+
+# Meetings
+mute my microphone = they shouldn't hear me right now | I have to cough, mic off | turn my sound off in the call | stop sending my voice | I want to talk, mic on
+turn off my camera = I don't want them to see me | no video of me please | stop showing my face | hide my video in the call
+raise my hand in the meeting = I want to ask something in this meeting | let them know that I have a question in the call
+leave the meeting = get me out of this call | I'm done with this meeting | I have to drop off this call | end this video call
+
+# More writing
+make this uppercase = I want this in big letters | all of this should be capitals | put this text in block letters | write this part in capitals
+make this lowercase = no capitals in this text | these should all be small letters | I left caps lock on, fix this text
+capitalize each word = every word here should start with a big letter | make this look like a title | big first letters for this
+insert today's date = put what day it is in here | I need the date in this text | fill in today's date
+insert the current time = put what time it is in here | I need the time in this text | fill in the time it is now
+
+# Reading, tasks and answers
+read this page = I'm tired, read it to me | I don't feel like reading, do it for me | let me listen to this article | say this text out loud | read what's on the page to me
+stop reading = that's enough reading | you can stop reading now | I heard enough, no more reading
+mark {todo} as done = I did it, I managed to {todo} | tick off {todo} | I already did this, {todo} | cross {todo} off my list
+clear my finished tasks = clean up the tasks that I did | I don't want to see the things I already did | take the done ones off my list
+what's my next task = what do I have to do now | what comes next on my to do list | is there something I have to do soon | what's coming up for me
+flip a coin = help me decide, heads or tails | let a coin decide | yes or no, toss for it
+roll a dice = I need a number from a dice | let me have a dice throw | we lost the dice, give me a roll
+pick a random number = choose any number for me | give me some number, whichever | think of a number for me
+tell me a joke = make me laugh | I'm bored, say something funny | cheer me up | do you know any good ones | entertain me a little
+what can you do = help | help me | what are you good at | which commands do you know | I don't know what to say to you | how does this work, WindAI
+who are you = what should I call you | do you have a name | introduce yourself
+what day is it tomorrow = which day comes after today | is tomorrow a Friday | what's the date going to be tomorrow
+google this = look up what I selected | I don't know this word, look it up | find out more about this text | what does the marked word mean, search it
+
+# More of the PC
+open the camera = take a photo of me | take a selfie | let me see myself | I want to check how I look | take a picture with the webcam
+record my voice = I want to record something | make a recording of what I say | take a voice memo | I need to record this talk
+show the wifi networks = which networks are there | I want another Wi-Fi | let me pick a network | connect to the office network | connect me to the hotel Wi-Fi
+connect my headphones = pair my new earbuds | my headset should connect | get my speaker connected | pair a new controller | hook up my AirPods
+uninstall a program = I want to remove some software | I have too many programs, let me delete some | get an app off this PC
+update my apps = are my apps old | get the newest versions of my apps | update everything I have installed
+install {words} = get me {words} from the store | I want to have {words} on this PC | download the app {words}
+free up space = my disk is full, clean it | make some room on my drive | throw out old junk files | clean my computer
+change my mouse speed = my mouse is too slow | the pointer moves too fast | make the cursor quicker
+change the screen resolution = everything on the screen is too small | the picture on my monitor looks stretched | let me pick a sharper resolution
+open device manager = which devices are in this PC | I need to look at my drivers | update my drivers
+open control panel = I want the old Windows settings | take me to the classic settings
+open command prompt = give me a black window for commands | I need a command line
+take a screenshot of this window = I need a picture of just this window | capture only this window | snap this window but not the rest
+turn on caps lock = I want to write in capitals for a while | big letters from now on
+turn off caps lock = why is everything in capitals, stop that | no more big letters when I type
+save as = save this under another name | keep a copy of this with a new name | save it somewhere else
+save this as a PDF = I need this as a PDF | make a PDF out of this | turn this into a PDF

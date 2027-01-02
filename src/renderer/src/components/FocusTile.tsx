@@ -9,6 +9,7 @@ import {
   useFocusStore,
   type TimeUnit,
 } from '@renderer/store/focusStore';
+import type { BigLook } from './tileList';
 
 const RING = 116;
 const STROKE = 10;
@@ -41,7 +42,7 @@ function useSecondTick(endsAt: number | null): void {
   }, [endsAt]);
 }
 
-export function FocusTile() {
+export function FocusTile({ look }: { look: BigLook }) {
   const timer = useFocusStore();
   const { endsAt, paused, total, turn, add, start, pause, stop } = timer;
   useSecondTick(endsAt);
@@ -51,6 +52,55 @@ export function FocusTile() {
   // Where the ring is when this second is over. Whole seconds, or every redraw would slow it down.
   const ring = total ? Math.max(0, Math.ceil(left / 1000) - 1) / (total / 1000) : 0;
 
+  if (look !== 'l') {
+    const running = endsAt !== null;
+    const size = look === 's' ? 'h-[84px] w-[84px]' : 'h-[78px] w-[78px]';
+    const label = running ? 'Pause' : 'Start';
+    const face = (
+      <span className={`relative block ${size}`}>
+        <Ring value={ring} />
+        <span role="timer" className="tabular-nums-tight absolute inset-0 flex items-center justify-center text-[17px] font-semibold tracking-[-0.03em] text-white/95">
+          {time.hours > 0 ? `${time.hours}:${two(time.minutes)} h` : `${two(time.minutes)}:${two(time.seconds)}`}
+        </span>
+      </span>
+    );
+    const PlayIcon = running ? Pause : Play;
+    return look === 's' ? (
+      <button
+        type="button"
+        aria-label={left > 0 ? `Focus timer, ${label.toLowerCase()}` : 'Focus timer, set 25 minutes'}
+        title={left > 0 ? label : 'Set 25 minutes'}
+        onClick={left <= 0 ? () => add(25 * MINUTE) : running ? pause : start}
+        style={{ transform: 'none' }}
+        className="flex h-full w-full cursor-pointer items-center justify-center border-0 bg-transparent p-0"
+      >
+        {face}
+      </button>
+    ) : (
+      <div role="group" aria-label="Focus timer" className="flex h-full items-center justify-center gap-2.5">
+        {face}
+        <button
+          type="button"
+          aria-label={label}
+          title={label}
+          disabled={left <= 0}
+          onClick={running ? pause : start}
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-0 bg-[#F6F6F7] p-0 text-[#17171B] disabled:cursor-default disabled:bg-white/[0.22] disabled:text-white/60"
+        >
+          <PlayIcon size={19} weight="fill" aria-hidden="true" />
+        </button>
+        {paused ? (
+          <Round label="Stop" onClick={stop}>
+            <Stop size={15} weight="fill" color="#FF6961" aria-hidden="true" />
+          </Round>
+        ) : (
+          <Round label="Five minutes more" onClick={() => add(5 * MINUTE)}>
+            <Plus size={16} weight="bold" aria-hidden="true" />
+          </Round>
+        )}
+      </div>
+    );
+  }
   return (
     <div role="group" aria-label="Focus timer" className="relative h-full">
       <p className="absolute left-3.5 top-3 m-0 long:sr-only text-[13px] font-semibold leading-4 tracking-[-0.01em] text-white/95">
@@ -87,23 +137,7 @@ export function FocusTile() {
         data-gone={!on || undefined}
         aria-hidden={!on}
       >
-        <svg width={RING} height={RING} aria-hidden="true" className="-rotate-90">
-          {[false, true].map((filled) => (
-            <circle
-              key={String(filled)}
-              cx={RING / 2}
-              cy={RING / 2}
-              r={(RING - STROKE) / 2}
-              fill="none"
-              strokeWidth={STROKE}
-              strokeLinecap="round"
-              stroke={filled ? '#FF9F45' : 'rgba(255,255,255,0.13)'}
-              strokeDasharray={ROUND}
-              strokeDashoffset={filled ? ROUND * (1 - ring) : 0}
-              className={filled ? 'focus-ring' : undefined}
-            />
-          ))}
-        </svg>
+        <Ring value={ring} />
         <span
           role="timer"
           className={`tabular-nums-tight absolute inset-0 flex items-center justify-center font-semibold tracking-[-0.02em] text-white/95 ${
@@ -130,6 +164,29 @@ export function FocusTile() {
         </Round>
       </div>
     </div>
+  );
+}
+
+/** How much of the time is left, as big as what it is in. */
+function Ring({ value }: { value: number }) {
+  return (
+    <svg viewBox={`0 0 ${RING} ${RING}`} aria-hidden="true" className="block h-full w-full -rotate-90">
+      {[false, true].map((filled) => (
+        <circle
+          key={String(filled)}
+          cx={RING / 2}
+          cy={RING / 2}
+          r={(RING - STROKE) / 2}
+          fill="none"
+          strokeWidth={STROKE}
+          strokeLinecap="round"
+          stroke={filled ? '#FF9F45' : 'rgba(255,255,255,0.13)'}
+          strokeDasharray={ROUND}
+          strokeDashoffset={filled ? ROUND * (1 - value) : 0}
+          className={filled ? 'focus-ring' : undefined}
+        />
+      ))}
+    </svg>
   );
 }
 
@@ -243,6 +300,7 @@ function Wheel({
         aria-valuemax={last}
         aria-valuenow={value}
         onWheel={(e) => {
+          e.stopPropagation(); // the wheel turns the control center's pages everywhere else
           // A mouse wheel jumps by about 100 for each notch, a touchpad glides in small steps.
           if (Math.abs(e.deltaY) >= 50) {
             gathered.current = 0;

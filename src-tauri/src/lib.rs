@@ -1,20 +1,27 @@
 mod bluetooth;
 mod build_server;
+mod calendar;
 mod chat_quiet;
 mod chrome_bridge;
 mod claude_code;
+mod dictate;
 mod desktop_media_fallback;
 mod file_preview;
 mod file_search;
 mod focus_timer;
 mod fullscreen;
+mod gemma;
 mod glass_capture;
 mod greetings;
 mod icon_resolver;
+mod listen;
 mod lyrics;
 mod media_hub;
+mod microphone;
 mod music_pulse;
+mod more_controls;
 mod notif_actions;
+mod notif_history;
 mod notif_suppressor;
 mod notif_watcher;
 mod paths;
@@ -31,6 +38,23 @@ mod store;
 mod tray;
 mod types;
 mod updates;
+mod voice;
+mod voice_actions;
+mod voice_answer;
+mod voice_daily;
+mod voice_daily_actions;
+mod voice_guess;
+mod voice_page;
+mod voice_match;
+mod voice_missed;
+mod voice_model;
+mod voice_more;
+mod voice_more_actions;
+mod voice_numbers;
+mod voice_press;
+mod voice_screen;
+mod voice_scroll;
+mod voice_touch;
 mod weather;
 mod wifi;
 mod window_focus;
@@ -74,6 +98,7 @@ pub struct AppState {
     pub greeting: Mutex<GreetingState>,
     pub todo_store: Arc<TodoStore>,
     pub notifications: Arc<Mutex<Vec<NotificationItem>>>,
+    pub notif_history: Arc<notif_history::NotifHistory>,
     pub notif_suppressor: Arc<NotifSuppressor>,
     pub notification_watcher: Arc<NotificationWatcher>,
     pub progress_watcher: Arc<ProgressWatcher>,
@@ -585,6 +610,14 @@ fn update_app_settings(
             .set_enabled(updated.detect_desktop_players_fallback);
     }
 
+    if prev.voice_enabled != updated.voice_enabled {
+        if updated.voice_enabled {
+            voice::turn_on(&app);
+        } else {
+            voice::turn_off(&app);
+        }
+    }
+
     let _ = app.emit("settings:updated", &updated);
     updated
 }
@@ -765,13 +798,11 @@ async fn activate_notification(
         let Ok(mut list) = state.notifications.lock() else {
             return Ok(());
         };
-        let mut found = None;
-        for item in list.iter_mut() {
-            if item.id == id {
-                item.read = true;
-                found = Some(item.clone());
-                break;
-            }
+        let found =
+            list.iter().find(|n| n.id == id).cloned().or_else(|| state.notif_history.find(&id));
+        // Opened, so it is done, and so is the rest of its chat.
+        if let Some(item) = &found {
+            list.retain(|n| n.id != id && !chat_quiet::same_chat(n, item));
         }
         (found, list.clone())
     };
@@ -1156,6 +1187,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::FoundUpdate::default())
+        .manage(voice::Voice::default())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -1163,6 +1195,8 @@ pub fn run() {
                         let alt_space = Shortcut::new(Some(Modifiers::ALT), Code::Space);
                         if shortcut == &alt_space {
                             tray::toggle_island_expand(app);
+                        } else if shortcut == &voice::shortcut() {
+                            voice::start(app);
                         }
                     }
                 })
@@ -1219,6 +1253,11 @@ pub fn run() {
 
             let notif_handle = handle.clone();
             let notif_store = Arc::clone(&notifications);
+            let notif_history = notif_history::NotifHistory::open(
+                paths::windai_appdata_dir().join("notifications.dat"),
+            );
+            notif_history.start(Arc::clone(&notifications));
+            let history = Arc::clone(&notif_history);
             let notif_resolver = Arc::clone(&icon_resolver);
             let notif_bridge = Arc::clone(&chrome_bridge);
             let notif_quitting = Arc::clone(&is_quitting);
@@ -1289,6 +1328,7 @@ pub fn run() {
                             return;
                         }
                         list.truncate(MAX_NOTIFICATIONS);
+                        history.arrived();
                         (list.clone(), latest_new, any_changed)
                     };
 
@@ -1817,6 +1857,7 @@ pub fn run() {
                 hitbox: Arc::clone(&hitbox),
                 greeting: Mutex::new(greeting),
                 todo_store: Arc::clone(&todo_store),
+                notif_history,
                 notifications: Arc::clone(&notifications),
                 notif_suppressor: Arc::clone(&notif_suppressor),
                 notification_watcher: Arc::clone(&notification_watcher),
@@ -1907,6 +1948,9 @@ pub fn run() {
             if let Err(err) = app.global_shortcut().register(alt_space) {
                 eprintln!("Global shortcut Alt+Space could not be registered: {err}");
             }
+            if app.state::<AppState>().settings_store.get().voice_enabled {
+                voice::turn_on(&handle);
+            }
 
             Ok(())
         })
@@ -1935,6 +1979,8 @@ pub fn run() {
             notif_actions::mark_chat_read,
             notif_actions::copy_mail_code,
             notif_actions::open_mail_link,
+            notif_history::get_notification_history,
+            notif_history::clear_notification_history,
             dismiss_native_progress,
             focus_window,
             send_media_command,
@@ -1958,6 +2004,11 @@ pub fn run() {
             updates::check_for_update,
             updates::install_update,
             quick_controls::get_control_state,
+            more_controls::get_more_controls,
+            more_controls::set_more_control,
+            more_controls::run_tile_action,
+            more_controls::get_installed_apps,
+            more_controls::open_installed_app,
             quick_controls::set_radio,
             quick_controls::set_brightness,
             quick_controls::set_volume,
@@ -1979,6 +2030,12 @@ pub fn run() {
             screen_ripple::play_screen_ripple,
             weather::search_cities,
             weather::get_weather,
+            calendar::get_calendar,
+            calendar::get_calendar_days,
+            calendar::sync_calendar,
+            calendar::add_calendar,
+            calendar::remove_calendar,
+            calendar::open_google_calendar,
             lyrics::get_lyrics,
             shelf::get_shelf,
             shelf::add_shelf_text,
@@ -1992,6 +2049,10 @@ pub fn run() {
             file_preview::get_file_thumb,
             file_preview::get_file_preview,
             file_preview::get_pdf_page,
+            voice::get_voice_status,
+            voice::voice_files_shown,
+            voice::get_voice_model,
+            voice::open_microphone_settings,
         ])
         .build(tauri::generate_context!())
         .expect("error while building WindAI Dynamic Island")
@@ -2002,6 +2063,7 @@ pub fn run() {
             tauri::RunEvent::Exit => {
                 let state = app.state::<AppState>();
                 state.notif_suppressor.restore_if_owned();
+                state.notif_history.save(&state.notifications);
                 glass_capture::set_extreme_glass_capture(app.clone(), false);
                 app.cleanup_before_exit();
                 if restarting {

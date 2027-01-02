@@ -84,6 +84,13 @@ export interface NotificationItem {
   actionTarget?: NotificationActionTarget;
 }
 
+/** Everything of the past 48 hours, newest first. */
+export interface NotificationHistory {
+  items: NotificationItem[];
+  /** By app name. */
+  icons: Record<string, string>;
+}
+
 export type NativeProgressState = 'in_progress' | 'paused' | 'complete';
 
 export interface NativeProgressItem {
@@ -378,6 +385,51 @@ export interface ControlState {
   volume: number | null;
 }
 
+/** Switches of the control center beyond its sliders, Wi-Fi and Bluetooth. */
+export type MoreControl =
+  | 'nightLight'
+  | 'darkMode'
+  | 'quiet'
+  | 'mic'
+  | 'stayAwake'
+  | 'hotspot'
+  | 'airplane'
+  | 'hideTaskbar'
+  | 'mute'
+  | 'captions'
+  | 'magnifier'
+  | 'keyboard'
+  /** Not a switch: on while something is in it, and its name is the size in bytes. */
+  | 'emptyBin';
+
+/** Only what was asked for. Anything this PC cannot do right now is null. */
+export type MoreControls = Partial<Record<MoreControl, ControlSwitch | null>>;
+
+/** What a tile can do once. */
+export type TileAction =
+  | 'screenshot'
+  | 'record'
+  | 'colour'
+  | 'copyText'
+  | 'cast'
+  | 'project'
+  | 'desktop'
+  | 'dictate'
+  | 'emoji'
+  | 'calculator'
+  | 'taskManager'
+  | 'files'
+  | 'screenOff'
+  | 'lock'
+  | 'sleep'
+  | 'restart'
+  | 'shutDown';
+
+export interface InstalledApp {
+  id: string;
+  name: string;
+}
+
 export interface SoundOutput {
   id: string;
   name: string;
@@ -459,6 +511,8 @@ export interface IslandAPI {
   markChatRead: (id: string) => Promise<NotificationReplyResult>;
   copyMailCode: (id: string) => Promise<boolean>;
   openMailLink: (id: string) => Promise<boolean>;
+  getNotificationHistory: () => Promise<NotificationHistory>;
+  clearNotificationHistory: () => Promise<void>;
   dismissNativeProgress: (id: string) => Promise<NativeProgressItem[]>;
   focusWindow: (hwnd: number) => Promise<void>;
   sendMediaCommand: (command: MediaCommand) => Promise<void>;
@@ -537,12 +591,34 @@ export interface AppSettings {
   /** "length" lays everything that opens out lower and wider. */
   islandShape: 'height' | 'length';
   /** What fills the right half of the control center. */
+  /** Which big tile the original layout of the control center has. */
   bigTile: BigTile;
   temperatureUnit: 'celsius' | 'fahrenheit';
   weatherCity: City | null;
+  voiceEnabled: boolean;
 }
 
-export type BigTile = 'weather' | 'timer' | 'stats';
+/** What the voice pill shows. */
+export interface VoiceShown {
+  /** `behind`: still listening, while the island shows what was found. */
+  kind: 'listening' | 'behind' | 'working' | 'typing' | 'done' | 'answer' | 'ask' | 'unsure' | 'problem';
+  icon?: string;
+  text?: string;
+  value?: string;
+}
+
+export type VoiceTimer = { do: 'start'; ms: number } | { do: 'pause' | 'resume' | 'stop' };
+
+export interface VoiceStatus {
+  /** False on processors without AVX2. */
+  supported: boolean;
+  /** Another program has the shortcut. */
+  taken: boolean;
+  /** For commands in free wording. `waiting`: goes on when the internet is back. */
+  model: { state: 'missing' | 'loading' | 'waiting' | 'ready' | 'failed'; percent: number };
+}
+
+export type BigTile = 'weather' | 'calendar' | 'timer' | 'stats';
 
 export interface City {
   name: string;
@@ -551,6 +627,27 @@ export interface City {
   country: string;
   latitude: number;
   longitude: number;
+}
+
+export type CalendarProblem = 'badLink' | 'offline' | 'gone' | 'notCalendar' | 'notSaved';
+
+/** Times are in milliseconds. */
+export interface CalendarEvent {
+  id: string;
+  /** The id of its calendar. */
+  calendar: string;
+  title: string;
+  start: number;
+  /** Not part of the event any more. For whole days this is a midnight. */
+  end: number;
+  allDay: boolean;
+}
+
+/** Everything from today on that the connected calendars hold, in order. */
+export interface Agenda {
+  calendars: Array<{ id: string; name: string; problem: CalendarProblem | null }>;
+  events: CalendarEvent[];
+  updatedAt: number | null;
 }
 
 /** Temperatures are in °C. */

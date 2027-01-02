@@ -750,32 +750,107 @@ body,
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
 }
 
-/* The big tile takes all the room this leaves, so it pushes and never covers. */
-.control-side {
+/* The pages lie side by side, as far apart as the island's edge is wide, so the others are out of sight. */
+.control-pages {
+  transition: translate 520ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.control-pages[data-page='peek'] {
+  transition-duration: 700ms;
+}
+
+/* Where a tile is. It glides there when the arrangement changes, and over the others when it opens. */
+.control-spot {
+  position: absolute;
   transition:
-    margin-left 560ms cubic-bezier(0.32, 0.72, 0, 1),
-    opacity 300ms ease;
-}
+    left 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    rotate 200ms ease,
+    scale 200ms ease,
+    z-index 0s 420ms;
 
-.control-side[data-gone] {
-  margin-left: -208px;
-  opacity: 0;
-  pointer-events: none;
-}
-
-[data-long] .control-side {
-  transition-property: margin, opacity;
-
-  &[data-gone] {
-    margin-left: -428px;
+  /* In the user's hand, so it follows without a delay. */
+  &[data-held] {
+    z-index: 4;
+    rotate: -2.5deg;
+    scale: 1.05;
+    filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.8));
+    transition:
+      rotate 200ms ease,
+      scale 200ms ease;
   }
 
-  /* The weather covers everything but the first tile. */
-  &[data-gone='most'] {
-    margin: 0 -321px 0 0;
-    opacity: 1;
-    pointer-events: auto;
+  &[data-sizing] {
+    z-index: 3;
+    transition-delay: 0s;
   }
+
+  &[data-sizing]::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 24px;
+    box-shadow: 0 0 0 2px #4c9bff;
+    pointer-events: none;
+  }
+
+  &[data-wide] {
+    z-index: 3;
+    transition-delay: 0s;
+  }
+}
+
+.control-slot {
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.3);
+}
+
+.control-hold {
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  cursor: grab;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ios-blue);
+    outline-offset: 2px;
+  }
+}
+
+.control-mark {
+  z-index: 1; /* over the outline of a tile that is resized */
+  animation: control-mark 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes control-mark {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+
+/* The header and the tiles to add come in once what they replace is gone. */
+.tile-editing {
+  animation: tile-editing 260ms ease 110ms backwards;
+}
+
+@keyframes tile-editing {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+  }
+}
+
+.tile-offers {
+  mask-image: linear-gradient(#000 84%, transparent);
 }
 
 /* A drop of colour, large enough to cover its tile from where it was clicked. */
@@ -1009,6 +1084,342 @@ body,
   background: rgba(255, 255, 255, 0.24);
 }
 
+/* A row of small pages, one for every day. It always stops at a whole page. */
+.calendar-days {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 7px 4px 0;
+  scroll-padding: 0 4px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.calendar-day {
+  position: relative;
+  display: flex;
+  width: 49px;
+  height: 58px;
+  flex: none;
+  flex-direction: column;
+  scroll-snap-align: start;
+  border: 0;
+  border-radius: 13px;
+  background: linear-gradient(#34353b, #2a2b30);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  padding: 0;
+  color: rgba(255, 255, 255, 0.95);
+  cursor: pointer;
+  transition: translate 260ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  > span {
+    border-radius: 13px 13px 0 0;
+    padding-top: 2px;
+    color: rgba(255, 255, 255, 0.62);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 17px;
+  }
+
+  > b {
+    font-size: 20px;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    line-height: 27px;
+  }
+
+  > i {
+    margin-top: 2px;
+  }
+
+  &:hover {
+    background: linear-gradient(#3f4047, #34353b);
+  }
+
+  &[aria-current] > span,
+  &[data-first] > span {
+    color: #ff8a7c;
+  }
+
+  /* The chosen one is a small version of the big page on the tile. */
+  &[aria-pressed='true'] {
+    translate: 0 -1px;
+    background: linear-gradient(165deg, #fff 45%, #d9dde6);
+    box-shadow:
+      0 2px 0 -0.5px #c3c9d5,
+      0 4px 0 -1px #8f97a7;
+    color: #17181d;
+
+    > span {
+      background: linear-gradient(#fb6152, #d92c1a);
+      color: #fff;
+    }
+
+    &::before,
+    &::after {
+      position: absolute;
+      top: -4px;
+      width: 3.5px;
+      height: 8px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, #8b93a3, #fff 40%, #747c8d);
+      content: '';
+    }
+
+    &::before {
+      left: 13px;
+    }
+
+    &::after {
+      right: 13px;
+    }
+  }
+}
+
+[data-long] .calendar-day {
+  height: 84px;
+
+  > b {
+    font-size: 25px;
+    line-height: 44px;
+  }
+
+  > i {
+    margin-top: 4px;
+  }
+}
+
+.calendar-day,
+.calendar-month {
+  i {
+    display: flex;
+    height: 4px;
+    justify-content: center;
+    gap: 2.5px;
+  }
+
+  u {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+  }
+}
+
+/* The whole month. `--mark` is the circle around today and the chosen day. */
+.calendar-month {
+  --mark: 23px;
+
+  display: grid;
+  grid-template: 16px / repeat(7, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+
+  &[data-six] {
+    --mark: 20px;
+  }
+
+  > span {
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 13px;
+    text-align: center;
+  }
+
+  > button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    border: 0;
+    background: transparent;
+    padding: 0;
+    color: rgba(255, 255, 255, 0.95);
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 0;
+    }
+
+    &:focus-visible > b {
+      outline: 2px solid #4c9bff;
+      outline-offset: 1px;
+    }
+
+    &:hover > b {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    &[data-other] {
+      color: rgba(255, 255, 255, 0.36);
+    }
+
+    &[aria-current] {
+      color: #ff7a6b;
+    }
+
+    /* Close to its own number, not to the one below. */
+    &:not([aria-pressed='true']) > i {
+      margin: -3px 0 3px;
+    }
+
+    &[aria-pressed='true'] > b {
+      background: linear-gradient(165deg, #fff 45%, #d9dde6);
+      color: #17181d;
+    }
+
+    &[aria-current][aria-pressed='true'] > b {
+      background: linear-gradient(#fb6152, #d92c1a);
+      color: #fff;
+    }
+  }
+
+  b {
+    width: var(--mark);
+    height: var(--mark);
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    line-height: var(--mark);
+  }
+}
+
+[data-long] .calendar-month {
+  --mark: 18px;
+
+  grid-template-rows: 14px;
+
+  &[data-six] {
+    --mark: 16px;
+  }
+
+  > button {
+    gap: 0;
+
+    &:not([aria-pressed='true']) > i {
+      margin: -1.5px 0 1.5px;
+    }
+  }
+
+  b {
+    font-size: 11px;
+  }
+
+  i {
+    height: 3px;
+  }
+
+  u {
+    width: 3px;
+    height: 3px;
+  }
+}
+
+.calendar-list {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 8px), transparent);
+}
+
+/* `--event` is the colour of its calendar. Whole days are filled with it. */
+.calendar-event {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 29px;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 4px;
+  border: 0;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--event) 20%, transparent);
+  padding: 0 10px 0 15px;
+  color: rgba(255, 255, 255, 0.95);
+  text-align: left;
+
+  &::before {
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 6px;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--event);
+    content: '';
+  }
+
+  > b {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  > span {
+    flex: none;
+    font-size: 11.5px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 15px;
+    opacity: 0.75;
+  }
+
+  &[data-all-day] {
+    background: var(--event);
+    padding-left: 10px;
+    color: #14151a;
+
+    &::before {
+      content: none;
+    }
+  }
+
+  &[data-past] {
+    opacity: 0.5;
+  }
+
+  /* Beside the month in the narrow shape, the time goes below the title. */
+  &[data-stacked] {
+    height: 38px;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
+
+    > b {
+      width: 100%;
+      flex: none;
+    }
+  }
+}
+
+button.calendar-event {
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--event) 30%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .calendar-in {
+    animation: calendar-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes calendar-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
 .control-caret {
   transition: rotate 420ms var(--spring-ease, cubic-bezier(0.22, 1, 0.36, 1));
 }
@@ -1106,8 +1517,15 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .control-part,
   .control-part *,
+  .control-pages,
+  .control-spot,
   .control-sun {
     transition: none;
+  }
+
+  .control-mark,
+  .tile-editing {
+    animation: none;
   }
 }
 

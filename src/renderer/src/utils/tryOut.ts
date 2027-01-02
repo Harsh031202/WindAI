@@ -8,7 +8,6 @@ const LOOKS = [
   'islandShape',
   'qualityPreset',
   'customGraphics',
-  'bigTile',
   'temperatureUnit',
   'weatherCity',
   'musicEffect',
@@ -42,7 +41,7 @@ export function sceneFor(from: AppSettings, to: AppSettings): Scene | null {
   const graphics = (Object.keys(to.customGraphics) as Array<keyof Graphics>).filter(
     (key) => from.customGraphics[key] !== to.customGraphics[key],
   );
-  if (has('bigTile', 'temperatureUnit', 'weatherCity')) return 'control';
+  if (has('temperatureUnit', 'weatherCity')) return 'control';
   if (has('islandSize', 'islandShape', 'qualityPreset') || !graphics.every(ofMusic)) return null;
   if (graphics.length > 0 || has('musicEffect', 'showLyrics', 'breatheWithYoutube')) {
     return 'media';

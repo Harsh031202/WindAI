@@ -4,6 +4,7 @@ import type {
   InstallProgress,
   InstallResult,
   InstallerAPI,
+  PickedFolder,
   UninstallOptions,
   UninstallResult,
 } from '@shared/types';
@@ -134,7 +135,7 @@ const api: InstallerAPI = {
   },
   pickDirectory: (currentPath: string) => {
     if (!getWebView()) return Promise.resolve(null);
-    return invoke<string | null>('pick-folder', { currentPath });
+    return invoke<PickedFolder | null>('pick-folder', { currentPath });
   },
   startInstall: (options: InstallOptions) => {
     if (!getWebView()) {
@@ -171,21 +172,11 @@ const api: InstallerAPI = {
       chromeDetectedListeners.delete(cb);
     };
   },
-  skipChromeExtension: () => {
-    post({ type: 'skip-chrome-extension' });
+  openChrome: () => {
+    post({ type: 'open-chrome' });
   },
-  openChromeExtensions: (extDir: string) => {
-    post({ type: 'open-chrome-extensions', extDir });
-  },
-  openFolder: async (targetPath: string) => {
-    post({ type: 'open-folder', targetPath });
-  },
-  copyPath: (targetPath: string) => {
-    if (!getWebView()) return Promise.resolve(false);
-    return invoke<boolean>('copy-path', { targetPath });
-  },
-  launchApp: async (exePath: string, installDir: string) => {
-    post({ type: 'launch-app', exePath, installDir });
+  launchApp: async (exePath: string, installDir: string, voice: boolean | null) => {
+    post({ type: 'launch-app', exePath, installDir, voice });
   },
   minimize: () => {
     post({ type: 'minimize' });
@@ -195,6 +186,9 @@ const api: InstallerAPI = {
   },
   startDrag: () => {
     post({ type: 'drag-window' });
+  },
+  setArea: (width: number, height: number) => {
+    post({ type: 'set-area', width, height });
   },
 };
 

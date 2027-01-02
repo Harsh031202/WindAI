@@ -21,12 +21,14 @@ pub struct Hour {
 
 #[derive(Debug, Serialize, PartialEq)]
 pub struct Weather {
-    temperature: f64,
-    code: u64,
+    pub temperature: f64,
+    pub code: u64,
     day: bool,
     hours: Vec<Hour>,
     /// Chance of rain today in percent.
-    rain: Option<u64>,
+    pub rain: Option<u64>,
+    #[serde(skip)]
+    pub rain_tomorrow: Option<u64>,
     /// US air quality index.
     aqi: Option<u64>,
 }
@@ -34,13 +36,16 @@ pub struct Weather {
 pub(crate) async fn fetch(url: &str, query: &[(&str, &str)]) -> Result<Value, String> {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     let client = CLIENT.get_or_init(|| {
-        reqwest::Client::builder().timeout(Duration::from_secs(10)).build().unwrap_or_default()
+        // Wikipedia answers only programs that say who they are.
+        reqwest::Client::builder().user_agent(concat!("WindAI/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(10)).build().unwrap_or_default()
     });
     let ask = || async {
         client.get(url).query(query).send().await?.error_for_status()?.text().await
     };
     let text = match ask().await {
         Ok(text) => text,
+        // Asked too often: asking again only makes it worse.
+        Err(e) if e.status() == Some(reqwest::StatusCode::TOO_MANY_REQUESTS) => return Err(e.to_string()),
         // One lost connection is no reason to say there is none.
         Err(_) => {
             tokio::time::sleep(Duration::from_millis(400)).await;
@@ -114,6 +119,7 @@ fn read_weather(forecast: &Value, air: &Value) -> Option<Weather> {
         day: now["is_day"] == 1,
         hours: hourly["time"].as_array()?.iter().enumerate().filter_map(hour).collect(),
         rain: whole(&forecast["daily"]["precipitation_probability_max"][0]),
+        rain_tomorrow: whole(&forecast["daily"]["precipitation_probability_max"][1]),
         aqi: whole(&air["current"]["us_aqi"]),
     })
 }
@@ -135,7 +141,7 @@ mod tests {
         });
         let read = read_weather(&forecast, &json!({"current": {"us_aqi": 35.4}})).unwrap();
         assert_eq!((read.temperature, read.code, read.day), (13.4, 3, false));
-        assert_eq!((read.rain, read.aqi), (Some(8), Some(35)));
+        assert_eq!((read.rain, read.rain_tomorrow, read.aqi), (Some(8), Some(0), Some(35)));
         // An hour without a temperature is left out.
         assert_eq!(read.hours.len(), 1);
         assert!(read.hours[0].day);

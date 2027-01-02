@@ -2,28 +2,14 @@ import type { Transition } from 'motion/react';
 
 export const APPLE_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
-export const STEP_SPRING: Transition = {
-  type: 'spring',
-  stiffness: 420,
-  damping: 34,
-  mass: 0.88,
-};
+/** The island changing its size. */
+export const ISLAND_SPRING: Transition = { type: 'spring', visualDuration: 0.38, bounce: 0.12 };
 
-export const PILL_SPRING: Transition = {
-  type: 'spring',
-  stiffness: 320,
-  damping: 28,
-  mass: 0.9,
-};
+export const CONTROL_SPRING: Transition = { type: 'spring', stiffness: 500, damping: 34 };
 
-export const CONTROL_SPRING: Transition = {
-  type: 'spring',
-  stiffness: 500,
-  damping: 34,
-};
-
+/** Only what the graphics card does alone: no blur. */
 export const STEP_VARIANTS = {
-  initial: { opacity: 0, x: 24 },
-  animate: { opacity: 1, x: 0 },
-  exit: { opacity: 0, x: -24 },
+  initial: { opacity: 0, scale: 0.96 },
+  animate: { opacity: 1, scale: 1, transition: { duration: 0.36, delay: 0.06, ease: APPLE_EASE } },
+  exit: { opacity: 0, scale: 0.98, pointerEvents: 'none' as const, transition: { duration: 0.14 } },
 };

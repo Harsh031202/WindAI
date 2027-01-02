@@ -6,11 +6,11 @@ use std::sync::Mutex;
 
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GdiFlush, GetDC, ReleaseDC,
     SelectObject, SetStretchBltMode, StretchBlt, BITMAPINFO, BITMAPINFOHEADER, COLORONCOLOR,
-    DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ, SRCCOPY,
+    DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ, HALFTONE, SRCCOPY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, SetWindowDisplayAffinity, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
@@ -25,11 +25,11 @@ static ENABLED: AtomicBool = AtomicBool::new(false);
 static GRABS: Mutex<[Option<Grab>; 2]> = Mutex::new([None, None]);
 
 /// Memory DC with a top-down 32-bit DIB selected into it, kept until the size changes.
-struct Grab {
-    dc: HDC,
+pub(crate) struct Grab {
+    pub(crate) dc: HDC,
     bitmap: HBITMAP,
     previous: HGDIOBJ,
-    bits: *const u8,
+    pub(crate) bits: *const u8,
     w: u32,
     h: u32,
     /// Half-size copy of the grab. The glass blurs it anyway, and it is a quarter of the IPC traffic.
@@ -43,7 +43,7 @@ struct Grab {
 unsafe impl Send for Grab {}
 
 impl Grab {
-    fn new(w: u32, h: u32) -> Option<Self> {
+    pub(crate) fn new(w: u32, h: u32) -> Option<Self> {
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -142,16 +142,41 @@ pub fn capture_pill_backdrop(
         .ok_or_else(|| "screen capture failed".into())
 }
 
-fn capture(slot: &mut Option<Grab>, rect: (i32, i32, u32, u32)) -> Option<Vec<u8>> {
-    let desktop = unsafe {
+/// The part of `area` that is on the desktop, and its BGRA pixels, `zoom` times as large.
+pub(crate) fn snapshot(area: RECT, zoom: u32) -> Option<(RECT, Vec<u8>)> {
+    let size = |from: i32, to: i32| u32::try_from(to - from).ok();
+    let rect = (area.left, area.top, size(area.left, area.right)?, size(area.top, area.bottom)?);
+    let (x, y, w, h) = clamp_rect(rect, desktop())?;
+    let (out_w, out_h) = (w * zoom, h * zoom);
+    let grab = Grab::new(out_w, out_h)?;
+    unsafe {
+        SetStretchBltMode(grab.dc, HALFTONE);
+        let screen = GetDC(None);
+        if screen.is_invalid() {
+            return None;
+        }
+        let (from, to) = ((w as i32, h as i32), (out_w as i32, out_h as i32));
+        let ok = StretchBlt(grab.dc, 0, 0, to.0, to.1, Some(screen), x, y, from.0, from.1, SRCCOPY).as_bool();
+        ReleaseDC(None, screen);
+        let _ = GdiFlush();
+        let area = RECT { left: x, top: y, right: x + w as i32, bottom: y + h as i32 };
+        ok.then(|| (area, std::slice::from_raw_parts(grab.bits, (out_w * out_h * 4) as usize).to_vec()))
+    }
+}
+
+pub(crate) fn desktop() -> (i32, i32, i32, i32) {
+    unsafe {
         (
             GetSystemMetrics(SM_XVIRTUALSCREEN),
             GetSystemMetrics(SM_YVIRTUALSCREEN),
             GetSystemMetrics(SM_CXVIRTUALSCREEN),
             GetSystemMetrics(SM_CYVIRTUALSCREEN),
         )
-    };
-    let (x, y, w, h) = clamp_rect(rect, desktop)?;
+    }
+}
+
+fn capture(slot: &mut Option<Grab>, rect: (i32, i32, u32, u32)) -> Option<Vec<u8>> {
+    let (x, y, w, h) = clamp_rect(rect, desktop())?;
     let (out_w, out_h) = capped_size(w, h);
 
     if !matches!(slot, Some(g) if g.w == out_w && g.h == out_h) {

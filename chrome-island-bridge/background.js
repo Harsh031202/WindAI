@@ -2535,7 +2535,7 @@ function isBlockedInstagramUrl(rawUrl) {
     const parsed = new URL(rawUrl || '');
     const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
     if (host === 'instagram.com' || host.endsWith('.instagram.com')) {
-      return !/^\/(reels?(\/|$)|p\/|stories\/)/.test(parsed.pathname || '/');
+      return !/^\/(reels?(\/|$)|p\/|stories\/|[^/]+\/(reel|p)\/[^/])/.test(parsed.pathname || '/');
     }
   } catch {
     // ignore
@@ -3545,6 +3545,9 @@ const GMAIL_ATOM_SEEN_MAX = 500;
 const GMAIL_ATOM_POLL_INTERVAL_MS = 8000;
 const GMAIL_ATOM_FRESH_WINDOW_MS = 15 * 60 * 1000;
 const GMAIL_ATOM_ACCOUNT_INDICES = [0, 1];
+const GMAIL_UNREAD_KEY = 'gmailUnreadV1';
+/** The feed never lists more unread emails than this. */
+const GMAIL_ATOM_FULL = 20;
 
 let gmailAtomSeenLoaded = false;
 let gmailAtomSeenIds = [];
@@ -3690,6 +3693,39 @@ function persistGmailAtomSeenIds() {
   }
 }
 
+/**
+ * Compares the unread emails with those of the last time. An email that is gone was read or removed,
+ * on any device; it has to be gone three times in a row, as the feed can lag behind for a moment.
+ */
+function gmailReadSince(before, entries, now) {
+  const unread = {};
+  for (const { link, issuedAt } of entries) {
+    const id = /message_id=([0-9a-f]+)/i.exec(link)?.[1];
+    if (id) unread[id] = { at: issuedAt, gone: 0 };
+  }
+  // A full feed leaves the older ones out, although they may still be unread.
+  const oldest = entries.length < GMAIL_ATOM_FULL ? 0 : Math.min(...entries.map((e) => e.issuedAt));
+  const read = [];
+  for (const [id, { at, gone }] of Object.entries(before)) {
+    if (unread[id] || now - at > 48 * 60 * 60 * 1000) continue;
+    if (at < oldest) unread[id] = { at, gone: 0 };
+    else if (gone < 2) unread[id] = { at, gone: gone + 1 };
+    else read.push(id);
+  }
+  return { read, unread };
+}
+
+async function reportReadMail(accountEmail, entries) {
+  const all = (await chrome.storage.local.get(GMAIL_UNREAD_KEY))[GMAIL_UNREAD_KEY] || {};
+  const { read, unread } = gmailReadSince(all[accountEmail] || {}, entries, Date.now());
+  if (JSON.stringify(unread) !== JSON.stringify(all[accountEmail])) {
+    await chrome.storage.local.set({ [GMAIL_UNREAD_KEY]: { ...all, [accountEmail]: unread } });
+  }
+  if (read.length > 0 && ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'mail-read', ids: read }));
+  }
+}
+
 const GMAIL_KEY_STORE = 'gmailPageKeysV1';
 const GMAIL_READ_MAX_MS = 5000;
 
@@ -3783,6 +3819,7 @@ async function pollGmailAtomFeeds() {
       }
       seenAccountsThisCycle.add(parsed.accountEmail);
       totalEntries += parsed.entries.length;
+      await reportReadMail(parsed.accountEmail, parsed.entries).catch(() => {});
 
       const now = Date.now();
       for (const entry of parsed.entries) {
@@ -4223,7 +4260,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     });
     return;
   }
-  if (msg.type === 'chat-read' || msg.type === 'chat-unread') {
+  if (msg.type === 'chat-read' || msg.type === 'chats-read' || msg.type === 'chat-unread') {
     connectWebSocket();
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
     return;

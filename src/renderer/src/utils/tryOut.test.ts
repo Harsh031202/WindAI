@@ -9,7 +9,7 @@ const base = {
   islandShape: 'height',
   qualityPreset: 'custom',
   customGraphics: { glass: true, thump: true, mediaArt: 'card' },
-  bigTile: 'weather',
+  temperatureUnit: 'celsius',
   musicEffect: 'thump',
   glimpseDurationPreset: 'default',
   clockFormat: '24h',
@@ -20,7 +20,7 @@ const look = (part: object) => ({ ...base.customGraphics, ...part });
 
 test('each setting turns to the view that shows it', () => {
   assert.equal(scene({ islandSize: 120 }), null);
-  assert.equal(scene({ islandSize: 120, bigTile: 'timer' }), 'control');
+  assert.equal(scene({ islandSize: 120, temperatureUnit: 'fahrenheit' }), 'control');
   assert.equal(scene({ customGraphics: look({ glass: false }) }), null);
   assert.equal(scene({ customGraphics: look({ thump: false }) }), 'media');
   assert.equal(scene({ musicEffect: 'waves' }), 'media');

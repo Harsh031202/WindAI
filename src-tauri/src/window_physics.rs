@@ -1,5 +1,5 @@
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -18,7 +18,8 @@ use windows::Win32::Graphics::Dwm::{
 };
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetWindowLongPtrW, GetWindowRect, SetForegroundWindow, SetWindowLongPtrW,
+    GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
+    GetWindowThreadProcessId, SetForegroundWindow, SetWindowLongPtrW,
     SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOSIZE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_EX_TOPMOST, WS_EX_TRANSPARENT,
@@ -289,6 +290,18 @@ pub fn set_click_through_raw(raw: isize, ignore: bool) {
 #[cfg(not(windows))]
 pub fn set_click_through_raw(_raw: isize, _ignore: bool) {}
 
+/// The window that was in front before the island took the keyboard.
+static BEFORE_ISLAND: AtomicIsize = AtomicIsize::new(0);
+
+/// Puts the window from before back in front, unless another one is there by now.
+pub fn return_focus() {
+    let mut owner = 0;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut owner)) };
+    if owner == std::process::id() {
+        crate::window_focus::focus_window_by_hwnd(BEFORE_ISLAND.load(Ordering::Relaxed) as i64);
+    }
+}
+
 #[cfg(windows)]
 pub fn set_window_focusable_impl(
     window: &WebviewWindow,
@@ -335,6 +348,10 @@ pub fn set_window_focusable_impl(
                 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED,
             );
+            let front = GetForegroundWindow();
+            if front != hwnd {
+                BEFORE_ISLAND.store(front.0 as isize, Ordering::Relaxed);
+            }
             let _ = SetForegroundWindow(hwnd);
         } else {
             let next = (current & !(WS_EX_APPWINDOW.0 as isize))

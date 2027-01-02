@@ -626,7 +626,7 @@ export function TodoPanel({
     prevIdsRef.current = new Set(todos.map((t) => t.id));
   }, [prefersReducedMotion, todos]);
 
-  // Keep Electron window focusable & interactive throughout both Add Task wizard steps
+  // Keep the window focusable & interactive throughout both Add Task wizard steps
   useEffect(() => {
     if (!wizardOpen) return;
     onInputFocusChange(true);

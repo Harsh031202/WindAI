@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "WindAI Dynamic Island Bridge",
-  "version": "1.13.26",
+  "version": "1.13.27",
   "description": "Relays Chrome downloads, web app notifications, and universal per-tab media sessions (including live streams, iframes, and Shadow DOM) to WindAI Dynamic Island over localhost.",
   "permissions": [
     "downloads",
@@ -104,7 +104,8 @@
     {
       "matches": [
         "https://web.whatsapp.com/*",
-        "https://www.instagram.com/*"
+        "https://www.instagram.com/*",
+        "https://web.telegram.org/k/*"
       ],
       "js": [
         "read-watch.js"

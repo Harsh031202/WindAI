@@ -17,10 +17,10 @@ export type CardStep =
   | { kind: 'failed'; text: string; retry: () => void };
 
 /** The whole open island, seen from the panel inside it. */
-const ISLAND: Rect = { left: -12, top: -56, width: 432, height: 284 };
+const ISLAND: Rect = { left: -12, top: -56, width: 432, height: 304 };
 /** From the top: the icon over a form, the icon over a line of text, the name, the form, the code. */
 const PLACES = { icon: 46, iconLow: 70, name: 100, form: 147, code: 134 };
-const LONG_ISLAND: Rect = { ...ISLAND, width: 664, height: 212 };
+const LONG_ISLAND: Rect = { ...ISLAND, width: 664, height: 232 };
 const LONG_PLACES: typeof PLACES = { icon: 14, iconLow: 34, name: 60, form: 104, code: 95 };
 const MOVE = { duration: 0.66, ease: [0.32, 0.72, 0, 1] as const };
 /** Drawn at the size they have when grown, so they are sharp where they stay. */
@@ -46,6 +46,21 @@ interface ControlCardProps {
   onBack: () => void;
   onAnswer: (yes: boolean) => void;
   onInputFocusChange: (focused: boolean) => void;
+}
+
+/** Where icon and name are on a tile: a square one, a flat one, or one with only the icon. */
+function onTile({ width, height }: Rect) {
+  const square = height > 90;
+  const flat = !square && width > 120;
+  return {
+    icon: { x: square ? 18 : flat ? 16 : width / 2 - 10, y: square ? 18 : height / 2 - 10, scale: 20 / ICON },
+    name: {
+      x: square ? 12 : 52,
+      y: square ? height - 25 : height / 2 + 1,
+      scale: 11.5 / NAME,
+      opacity: square || flat ? 1 : 0,
+    },
+  };
 }
 
 /** A network or device that grows out of its row until its name fills the island. */
@@ -101,8 +116,7 @@ export function ControlCard({
       : leaving === 'tile'
         ? {
             frame: { ...tile, borderRadius: 20 },
-            icon: { x: 18, y: 18, scale: 20 / ICON },
-            name: { x: 12, y: tile.height - 25, scale: 11.5 / NAME },
+            ...onTile(tile),
           }
         : {
             frame: { ...island, borderRadius: 32 },

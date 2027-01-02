@@ -67,7 +67,7 @@ struct PersistedNotifState {
 pub struct NotifSuppressor {
     /// "Only in WindAI", the user's own choice.
     enabled: AtomicBool,
-    /// The focus timer runs or something is in fullscreen. Never saved, so after a crash the next start puts everything back.
+    /// The focus timer runs, the Quiet button is on or something is in fullscreen. Never saved, so after a crash the next start puts everything back.
     quiet: AtomicBool,
     /// Banners are off for one of these two reasons.
     hiding: Arc<AtomicBool>,
@@ -480,7 +480,13 @@ fn read_app_dword(subkey: &str, value_name: &str) -> Option<u32> {
 
 #[cfg(windows)]
 fn write_app_dword(subkey: &str, value_name: &str, value: u32) -> bool {
-    let full_path = HSTRING::from(format!(r"{NOTIF_SETTINGS_SUBKEY}\{subkey}"));
+    write_dword(&format!(r"{NOTIF_SETTINGS_SUBKEY}\{subkey}"), value_name, value)
+}
+
+/// Under HKEY_CURRENT_USER.
+#[cfg(windows)]
+pub(crate) fn write_dword(path: &str, value_name: &str, value: u32) -> bool {
+    let full_path = HSTRING::from(path);
     let val_name = HSTRING::from(value_name);
     let mut hkey = HKEY::default();
     let create_res = unsafe {

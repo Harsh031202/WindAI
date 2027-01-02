@@ -1,5 +1,49 @@
 # Changelog
 
+## WindAI 2.0 (not released yet)
+
+Talk to your PC, arrange your own controls, and see your calendar in the island.
+
+### New
+
+**Voice commands**
+- Hold Ctrl + Shift + Space and say what you want in English, or tap the keys and WindAI keeps listening.
+- Open and close apps, control music, sound and windows, search the web, click what is on the page, find files, write as you speak, set timers and reminders.
+- Quick questions are answered right in the island.
+- If WindAI is not sure, it asks "Did you mean …?". Before it sends, deletes, pays or shuts down, it waits for your "yes".
+- Your voice is turned into text on your PC, and never saved or sent.
+- Off until you turn it on, during setup or in Settings, General. It then downloads a model of 292 MB.
+
+**A new setup**
+- It sits at the top of the screen like the island, and asks one thing at a time.
+- Choose the folder, the shortcuts, what to connect and whether you want voice commands. Connecting Chrome is explained step by step.
+
+**Controls the way you want them**
+- Click the pencil under the tiles, then drag a tile anywhere, resize it by its corner or remove it with the minus; the others then close up. Undo takes back the last change, and the round arrow brings back the original layout.
+- **Add** has 42 tiles, 26 of them new: more switches, tools, sleep, restart and shut down, a Now playing tile, and any app on your PC.
+- Weather, Calendar, Focus timer, PC status and Now playing come in several sizes, and you can have them all at once.
+- There are as many pages as your tiles need. Scroll over the tiles, or click the arrows or dots under them.
+- The big tile is no longer picked in Settings. The one you had stays where it was.
+- Quiet holds back notification pop-ups, those of Windows too, until you switch it off or WindAI closes. They still land in the Inbox.
+- Stay awake keeps the screen on and the PC from going to sleep. It ends when WindAI closes.
+- Screenshot and Record open the Windows Snipping Tool.
+
+**A calendar in Controls**
+- Add it with the pencil. It shows today's page and your next event.
+- Click it for the coming 60 days and what is planned on them, or switch from Days to Month: dots mark the days with events, and the arrows lead to any other month. It remembers which one you used last.
+- The + opens a new event for that day in Google Calendar, in your browser.
+- Connect Google Calendar, or another calendar, by pasting its secret iCal link. WindAI can only read it. The link and your events are saved encrypted on your PC.
+
+**An Inbox that keeps itself tidy**
+- What you open from the island leaves the Inbox, together with the other messages of that chat.
+- A WhatsApp, Instagram or Telegram chat leaves too once you read it in its tab or on your phone, and an email once you read or delete it anywhere. For chats, the site has to be open in a Chrome tab. For Telegram that is the web.telegram.org/k version.
+- The clock button in the Inbox shows every notification of the past 48 hours. Click one to open it. The list is saved encrypted on your PC, and you can clear it.
+
+### Improved
+
+- The like button now also shows for Instagram reels and posts opened from a profile, and on more music and video sites, where the page has one clear like button for what is playing.
+- After this update, reload the WindAI extension once on `chrome://extensions`.
+
 ## WindAI 1.2.1 (26 December 2026)
 
 Pick the size and shape of the island, keep it quiet in fullscreen or while you chat on your phone, and deal with messages and emails right from the pop-up.

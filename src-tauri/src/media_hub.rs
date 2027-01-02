@@ -18,6 +18,8 @@ use windows::core::{HSTRING, Interface};
 #[cfg(windows)]
 use windows::Foundation::TypedEventHandler;
 #[cfg(windows)]
+use windows::Media::MediaPlaybackAutoRepeatMode;
+#[cfg(windows)]
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as GsmtcSession,
     GlobalSystemMediaTransportControlsSessionManager as GsmtcManager,
@@ -864,6 +866,14 @@ fn execute_gsmtc_command(hub: &Arc<MediaHub>, manager: &GsmtcManager, command: &
                         .and_then(|op| op.get())
                         .unwrap_or(false)
                 }
+                "shuffle-on" | "shuffle-off" => session
+                    .TryChangeShuffleActiveAsync(action == "shuffle-on")
+                    .and_then(|op| op.get())
+                    .unwrap_or(false),
+                "repeat-on" | "repeat-off" => session
+                    .TryChangeAutoRepeatModeAsync(if action == "repeat-on" { MediaPlaybackAutoRepeatMode::Track } else { MediaPlaybackAutoRepeatMode::None })
+                    .and_then(|op| op.get())
+                    .unwrap_or(false),
                 _ => true,
             };
 

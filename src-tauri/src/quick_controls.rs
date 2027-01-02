@@ -48,6 +48,8 @@ use crate::{bluetooth, wifi, AppState};
 
 type Reply<T> = std::result::Result<T, String>;
 
+const NO_SCREEN: &str = "This screen's brightness can't be changed";
+
 /// Runs Windows calls that can block on a worker thread where COM is ready to use.
 pub async fn off_main<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Reply<T> {
     static COM: Once = Once::new();
@@ -59,9 +61,9 @@ pub async fn off_main<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'stat
 
 #[derive(Debug, Serialize)]
 pub struct Switch {
-    on: bool,
+    pub on: bool,
     /// The network or device in use.
-    name: Option<String>,
+    pub name: Option<String>,
 }
 
 /// Anything this PC does not have is `None`.
@@ -107,19 +109,28 @@ pub async fn set_radio(kind: String, on: bool) -> Reply<()> {
         "bluetooth" => RadioKind::Bluetooth,
         _ => return Err("unknown switch".into()),
     };
-    off_main(move || {
-        let radio = radios()
-            .into_iter()
-            .find(|r| r.Kind() == Ok(kind))
-            .ok_or("not on this PC")?;
-        let to = if on { RadioState::On } else { RadioState::Off };
-        match radio.SetStateAsync(to).and_then(|set| set.get()) {
-            Ok(RadioAccessStatus::Allowed) => Ok(()),
-            Ok(_) => Err("Windows does not allow it".into()),
-            Err(e) => Err(e.message()),
-        }
-    })
-    .await?
+    off_main(move || switch_radios(kind, on)).await?
+}
+
+fn switch_radios(kind: RadioKind, on: bool) -> Reply<()> {
+    // Windows wants to be asked before, and may ask the user the first time.
+    allowed(Radio::RequestAccessAsync().and_then(|asked| asked.get()))?;
+    let mut found = radios();
+    found.retain(|radio| radio.Kind() == Ok(kind));
+    if found.is_empty() {
+        return Err("not on this PC".into());
+    }
+    let to = if on { RadioState::On } else { RadioState::Off };
+    // A PC can have a second one on USB.
+    found.iter().try_for_each(|radio| allowed(radio.SetStateAsync(to).and_then(|set| set.get())))
+}
+
+fn allowed(answer: Result<RadioAccessStatus>) -> Reply<()> {
+    match answer {
+        Ok(RadioAccessStatus::Allowed) => Ok(()),
+        Ok(_) => Err("not allowed. See Privacy, Radios in Windows’ settings".into()),
+        Err(e) => Err(e.message()),
+    }
 }
 
 /// The built-in screen. Monitors on a cable do not answer here.
@@ -250,6 +261,37 @@ pub async fn set_volume(percent: u8) -> Reply<()> {
     })
     .await?
     .map_err(|e: windows::core::Error| e.message())
+}
+
+fn step(from: u8, by: i8) -> u8 {
+    from.saturating_add_signed(by).min(100)
+}
+
+/// Returns the new volume.
+pub async fn step_volume(by: i8) -> Reply<u8> {
+    let now = off_main(|| unsafe {
+        let speakers: IAudioEndpointVolume = default_speakers()?.Activate(CLSCTX_INPROC_SERVER, None)?;
+        speakers.GetMasterVolumeLevelScalar().map(to_percent)
+    })
+    .await?
+    .map_err(|e: windows::core::Error| e.message())?;
+    let next = step(now, by);
+    set_volume(next).await.map(|()| next)
+}
+
+/// Returns the new brightness.
+pub async fn step_brightness(by: i8) -> Reply<u8> {
+    let next = step(off_main(brightness).await?.map_err(|_| NO_SCREEN)?, by);
+    set_brightness(next).await.map(|()| next)
+}
+
+pub async fn set_mute(on: bool) -> Reply<()> {
+    off_main(move || unsafe {
+        let speakers: IAudioEndpointVolume = default_speakers()?.Activate(CLSCTX_INPROC_SERVER, None)?;
+        speakers.SetMute(on, std::ptr::null())
+    })
+    .await?
+    .map_err(|e| e.message())
 }
 
 #[derive(Debug, Serialize)]
@@ -437,6 +479,26 @@ pub async fn set_app_volume(id: String, percent: u8) -> Reply<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Changes nothing: switches on what is on already.
+    #[test]
+    #[ignore = "depends on the PC"]
+    fn radios_can_be_switched() {
+        for radio in radios() {
+            println!("{:?} {:?} {:?}", radio.Name(), radio.Kind(), radio.State());
+        }
+        println!("{:?}", Radio::RequestAccessAsync().unwrap().get());
+        for kind in [RadioKind::WiFi, RadioKind::Bluetooth] {
+            if radios().iter().any(|radio| radio.Kind() == Ok(kind) && radio.State() == Ok(RadioState::On)) {
+                assert_eq!(switch_radios(kind, true), Ok(()));
+            }
+        }
+    }
+
+    #[test]
+    fn steps_stay_between_0_and_100() {
+        assert_eq!((step(95, 10), step(5, -10), step(40, 10)), (100, 0, 50));
+    }
 
     #[test]
     fn brightness_goes_to_the_closest_level_the_screen_has() {

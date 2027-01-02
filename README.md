@@ -1,116 +1,194 @@
 <div align="center">
-  <img src="resources/icon.png" width="96" alt="WindAI icon">
+  <img src="resources/icon.png" width="104" alt="WindAI icon">
   <h1>WindAI</h1>
   <p><b>A Dynamic Island for Windows 11.</b><br>
-  Music, messages, tasks and downloads in one small pill at the top of your screen.</p>
+  Music, messages, controls and your voice, in one small pill at the top of your screen.</p>
   <p>
-    <a href="https://github.com/Harsh031202/WindAI/releases/latest"><b>Download for Windows</b></a>
-    ·
-    <a href="#features">Features</a>
-    ·
-    <a href="#build-it-yourself">Build it yourself</a>
+    <a href="https://github.com/Harsh031202/WindAI/releases/latest"><b>Download</b></a>
+    &nbsp;&nbsp;
+    <a href="#what-it-does">What it does</a>
+    &nbsp;&nbsp;
+    <a href="#voice-commands">Voice commands</a>
+    &nbsp;&nbsp;
+    <a href="#install">Install</a>
+    &nbsp;&nbsp;
+    <a href="#privacy">Privacy</a>
   </p>
-  <img src="docs/images/media-glass.png" width="760" alt="The open island in Liquid Glass, playing a song">
+  <img src="docs/images/hero.jpg" width="860" alt="The open island in Liquid Glass over a lavender field, playing a song from Spotify">
 </div>
 
-## Features
+## What it does
 
-### Music that moves
+WindAI sits at the top of your screen as a small pill. It grows when something happens, and opens when you click it or press <kbd>Alt</kbd> + <kbd>Space</kbd>.
 
-Play, pause, skip, seek and like from the island. It works with Spotify, YouTube Music, YouTube, VLC and most other players. The island can bounce to the beat, glow in the colours of the cover, or do both.
+<img src="docs/images/pill.jpg" width="560" alt="The small pill with the Spotify icon and the time">
 
-<img src="docs/images/media.png" width="640" alt="The Media tab with the Waves effect glowing in the cover's colours">
+### Music
 
-When it is closed, it shrinks to a small pill:
+Play, pause, skip, seek and like, with lyrics that follow the song. It works with Spotify, YouTube Music, YouTube, VLC and most other players. The island can bounce to the beat, glow in the colours of the cover, or both.
 
-<img src="docs/images/pill.png" width="640" alt="The small pill while music plays">
+<img src="docs/images/music.jpg" width="760" alt="The Media tab, glowing in the colours of the album cover">
 
-### Notifications you can answer
+### Messages
 
-New messages slide out of the pill. Reply to WhatsApp, Instagram and Telegram chats from Chrome without opening the tab, mark them as read (WhatsApp and Instagram), copy the code from an email with one click, and find everything you missed in the Inbox.
+Messages slide out of the pill. Answer WhatsApp, Instagram and Telegram chats from Chrome without opening the tab, and copy the code from an email with one click.
 
-<img src="docs/images/notification.png" width="640" alt="A message from Mia with a Reply button">
+<img src="docs/images/message.jpg" width="560" alt="A WhatsApp message with the buttons Reply and Mark as read">
 
-<img src="docs/images/inbox.png" width="640" alt="The Inbox tab with three notifications">
+### Inbox and tasks
 
-### Tasks and reminders
+What you missed waits in the Inbox, and leaves it once you have read it, in the tab or on your phone. Write down what you need to do, add a time, and the island reminds you.
 
-Write down what you need to do, add a time, and the island reminds you.
+<p>
+  <img src="docs/images/inbox.jpg" width="49%" alt="The Inbox with two messages">
+  <img src="docs/images/tasks.jpg" width="49%" alt="The Tasks tab with three tasks for today">
+</p>
 
-<img src="docs/images/tasks.png" width="640" alt="The Tasks tab">
+### Controls and calendar
 
-### Clipboard
+Wi-Fi, Bluetooth, brightness, sound, and 42 tiles to choose from. Click the pencil to move, resize, add or remove them. The calendar shows your events from Google Calendar or any other calendar with an iCal link.
 
-Whatever you copy in any program lands in the Clipboard tab. You can also start dragging a text, a link, a picture or a file, and the pill opens into a square to drop it on. Everything waits there until you sign out, restart or shut down the PC, and pinned things stay after that too. Click one to copy it again, or add a text yourself with +.
+<p>
+  <img src="docs/images/controls.jpg" width="49%" alt="Controls with Wi-Fi, Bluetooth, brightness, sound and the weather">
+  <img src="docs/images/calendar.jpg" width="49%" alt="The calendar with this week and today's event">
+</p>
+
+<details>
+<summary>Connect Google Calendar</summary>
+
+1. Add the calendar tile with the pencil, open it, and choose **Connect Google**, then **Open settings**.
+2. In Google Calendar, click your calendar on the left, then **Integrate calendar**, and copy the **Secret address in iCal format**.
+3. Paste it into WindAI and choose **Add**.
+
+WindAI can only read a calendar this way. Google decides how soon a change shows up.
+</details>
 
 ### Search
 
-The magnifier in the island finds any file or folder on your PC by its name while you type. The best match is already open next to the list: the pages of a PDF, the text of a Word document, the cells of a spreadsheet, a photo, or what a folder holds. Use the arrow keys to look through the results and Enter to open one. You can also show it in its folder or copy it.
+Find any file or folder by its name while you type. The best match is already open beside the list: a PDF, a Word document, a spreadsheet, a photo, or what a folder holds.
 
-### Downloads and file copies
+<img src="docs/images/search.jpg" width="760" alt="A search for trip, with a preview of the first document">
+
+### Clipboard
+
+Everything you copy is kept in the Clipboard tab until you sign out. Pin what should stay. You can also drag text, links, pictures and files onto the pill.
+
+### Downloads
 
 Follow Chrome downloads, File Explorer copies, 7-Zip and WinRAR at a glance.
 
-<img src="docs/images/download.png" width="640" alt="The pill showing a download at 65 percent">
+<img src="docs/images/download.jpg" width="560" alt="The pill while Chrome downloads a file">
 
-### Live progress from your coding agent
+### Coding agents
 
-The Build tab shows what an AI coding agent is working on, step by step. Google Antigravity and Claude Code can be connected during setup, and Claude Code also in Settings, under Connections. For Claude Code this adds hooks to `~/.claude/settings.json` that report its task list and current step to WindAI on this PC (Claude Code 2.1.335 or newer). Disconnecting there or uninstalling takes them out again. Other agents can use the included MCP server, [`resources/island-mcp.mjs`](resources/island-mcp.mjs).
+See what Claude Code or Google Antigravity is working on, step by step, without switching windows. Other agents can use the included MCP server, [`resources/island-mcp.mjs`](resources/island-mcp.mjs).
 
-<img src="docs/images/build.png" width="640" alt="The Build tab with four steps, two of them done">
+<img src="docs/images/agent.jpg" width="760" alt="The Build tab with four steps, two of them done">
 
-### Make it yours
+### Your look
 
-Pick **Lite**, **Balanced** or **Extreme**, or set every effect yourself. Extreme adds Liquid Glass, which bends whatever is behind the island.
+Choose **Lite**, **Balanced** or **Extreme**, or set every effect yourself. Extreme adds Liquid Glass, which bends whatever is behind the island. The size and the shape are yours too.
 
-<img src="docs/images/settings.png" width="640" alt="The Appearance page in Settings">
+<img src="docs/images/settings.jpg" width="760" alt="The Appearance page in Settings">
+
+## Voice commands
+
+Hold <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd>, say what you want in English, and let go. Tap the keys instead, and WindAI keeps listening until you tap them again.
+
+<img src="docs/images/voice.jpg" width="560" alt="The pill while it listens">
+
+| For | Say |
+| --- | --- |
+| Apps and windows | "Open Spotify", "close Notepad", "put Chrome and Notepad side by side" |
+| Sound and screen | "Volume 40", "next song", "make it brighter", "turn off Bluetooth" |
+| The web | "Search for shoes on Amazon", "go to Gmail", "close the other tabs" |
+| The page in front of you | "Click Send", "open the second result", "sort by price low to high", "keep scrolling" |
+| Videos | "Skip ahead 30 seconds", "turn on captions", "play the first song" |
+| Files | "Find my resume and open it", "create a folder called invoices" |
+| Writing | "Start typing", "new line", "make this bold" |
+| Your day | "Remind me to call mom at six", "set a timer for ten minutes", "will it rain tomorrow?" |
+| Quick questions | "How tall is Mount Everest?", "what is 15 times 7?" |
+| Several steps | "Open Chrome, search for Kaggle, click on the first main link" |
+
+Short answers appear right in the island. Longer ones open in your browser.
+
+<img src="docs/images/answer.jpg" width="560" alt="The island answering: Mount Everest is 8,849 metres tall">
+
+- **Use your own words.** "Make it louder" and "volume up by 20" both work. If WindAI is not sure, it asks "Did you mean …?" and waits for your "yes".
+- **Can't name a button?** Say "show numbers", then the number on it.
+- **It asks first** before a click that sends, deletes or pays, before it deletes a file, and before it shuts down or restarts the PC. It goes by the name of a button, so it can't know this for an icon without a name.
+- **It can't** type into password fields, or control apps that run as administrator.
+
+Your voice never leaves your PC. Voice commands are off until you turn them on, during setup or under **Settings → General**. They need a processor with AVX2, which most PCs of the past ten years have.
 
 ## Install
 
 You need Windows 11 (64-bit).
 
-1. Download `WindAI-Setup.exe` from the [latest release](https://github.com/Harsh031202/WindAI/releases/latest) and run it.
-2. Windows may show a blue "Windows protected your PC" window, because the setup file has no paid publisher certificate. Choose **More info**, then **Run anyway**.
-3. Tell WindAI your name, choose how lively it should be, and you are done.
+> [!NOTE]
+> This page describes WindAI 2.0, which is not released yet. The download is still version 1.2.1, without voice commands, the calendar and the new setup. WindAI offers the update by itself when 2.0 is out.
 
-<img src="docs/images/welcome.png" width="640" alt="The first launch, asking for your name">
+1. Download `WindAI-Setup.exe` from the [latest release](https://github.com/Harsh031202/WindAI/releases/latest) and open it.
+2. Windows may say "Windows protected your PC", because the file has no paid publisher certificate. Choose **More info**, then **Run anyway**.
+3. Follow the setup. It asks where to install WindAI, what to connect, and whether you want voice commands.
+
+<img src="docs/images/setup.jpg" width="760" alt="The first screen of the WindAI 2.0 setup">
 
 ### Connect Chrome
 
-The extension adds Chrome downloads, web messages, quick replies and better media controls. The setup program walks you through it, or you can do it later:
+The extension adds web messages, quick replies, Chrome downloads and better music controls.
 
-1. Open `chrome://extensions` and turn on **Developer mode**.
-2. Choose **Load unpacked** and select the `chrome-island-bridge` folder inside your WindAI install folder.
+1. Type `chrome://extensions` into Chrome's address bar and press <kbd>Enter</kbd>.
+2. Turn on **Developer mode** at the top right.
+3. Choose **Load unpacked** and pick the `chrome-island-bridge` folder inside your WindAI folder.
 
-### Using it
+### Shortcuts
 
 | Do this | To |
 | --- | --- |
-| Press <kbd>Alt</kbd> + <kbd>Space</kbd>, or click the pill | Open or close the island |
-| Hover over the pill | Take a quick look |
+| <kbd>Alt</kbd> + <kbd>Space</kbd>, or click the pill | Open or close the island |
+| Point at the pill | Take a quick look |
 | Move the mouse to the top centre of the screen | Bring back a hidden pill |
+| Hold <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd> | Say a command |
 | Right-click the tray icon | Open Settings, restart or quit |
 
-While WindAI runs, it replaces the notification banners in the corner of Windows. You can turn that off under **Settings → Notifications → Only in WindAI**.
+WindAI replaces the notification banners of Windows while it runs. You can turn that off under **Settings → Notifications → Only in WindAI**.
 
-### Updates
-
-WindAI looks for new releases by itself and tells you when one is ready. Install it under **Settings → General**. Every update is signed, and WindAI refuses any that is not.
+New versions show up by themselves under **Settings → General**. Every update is signed, and WindAI refuses any that is not.
 
 ## Privacy
 
-WindAI has no account, no ads and no analytics. Your tasks, clipboard, settings and notifications stay on your PC. Tasks, the clipboard and settings are saved in `%APPDATA%\WindAI`. The clipboard keeps what you copy, drop or type there. It leaves out whatever a password manager or browser marks as private.
+No account, no ads, no analytics. Your tasks, clipboard, settings and notifications stay on your PC, in `%APPDATA%\WindAI`.
 
-- The Chrome extension can read the pages you visit, because it has to find media and messages. It sends what it finds only to WindAI on the same PC (`127.0.0.1`).
-- When a new Gmail message arrives, the extension reads it inside Chrome to find a one-time code or a sign-in link. It stays unread, and only its sender, subject, preview, code and link reach WindAI.
-- Search keeps the names of your files in memory only, and reads a file only to show you its preview. Neither leaves your PC.
-- WindAI goes online to check GitHub for updates and to load website icons and cover art. Icons can come from the website itself, Google or DuckDuckGo, so those services see which site an icon is for.
-- When you open the Media tab while a music service plays, WindAI looks up the lyrics at [LRCLIB](https://lrclib.net). It sends the song's title, artist and length, nothing else. You can turn this off under **Settings → Music**.
-- The weather comes from [Open-Meteo](https://open-meteo.com). It gets the name you type when you look for a city, and the position of the city you choose.
+**What stays on your PC**
+
+- **Your voice** is turned into text on your PC and never saved or sent. The microphone is on only while the pill listens.
+- **Your screen** is read only to carry out a command, and never saved or sent, unless you ask for it, as with "search for the selected text".
+- **Chrome pages:** the extension can read the pages you visit, because it has to find music and messages there. It sends what it finds only to WindAI on the same PC (`127.0.0.1`).
+- **Gmail:** the extension reads a new email inside Chrome to find a code or a sign-in link. The email stays unread, and only its sender, subject, preview, code and link reach WindAI.
+- **Chats:** to see what you have read, the extension looks at the chat list of an open WhatsApp, Instagram or Telegram tab, and at the unread emails in Gmail.
+- **Notifications** of the past 48 hours are saved encrypted by Windows, without pictures. You can clear them in the Inbox.
+- **Clipboard:** what a password manager or browser marks as private is left out.
+- **Files:** Search keeps the names in memory only, and opens a file only to show its preview.
+- **Claude Code**, if you connect it: WindAI adds hooks to `~/.claude/settings.json` that report its steps to WindAI on this PC. Disconnecting or uninstalling removes them. It needs Claude Code 2.1.335 or newer.
+
+**What goes online, and where**
+
+| For | Goes to | What it gets |
+| --- | --- | --- |
+| Updates, and the voice model (292 MB, only if voice commands are on) | GitHub | A plain download request |
+| Spoken web searches | The site you search | Your search words |
+| Short questions | Wikipedia, Wikidata or Wiktionary | What the question is about |
+| Website icons and cover art | The website, Google or DuckDuckGo | Which site the icon is for |
+| Lyrics, which you can turn off | [LRCLIB](https://lrclib.net) | Title, artist and length of the song |
+| Weather | [Open-Meteo](https://open-meteo.com) | The city you chose |
+| Your calendar, if you connect one | The link you pasted | Nothing about you or your PC |
+
+The calendar link and your events are saved encrypted. Disconnecting a calendar deletes both.
 
 ## Build it yourself
 
-You need [Node.js](https://nodejs.org) 22.12 or newer, [Rust](https://rustup.rs) with the MSVC toolchain, and the [Tauri requirements for Windows](https://v2.tauri.app/start/prerequisites/#windows).
+You need [Node.js](https://nodejs.org) 22.12 or newer, [Rust](https://rustup.rs) with the MSVC toolchain, and the [Tauri requirements for Windows](https://v2.tauri.app/start/prerequisites/#windows). In the Visual Studio Build Tools, also pick "C++ CMake tools for Windows".
 
 ```powershell
 git clone https://github.com/Harsh031202/WindAI.git
@@ -127,19 +205,21 @@ npm run tauri:dev
 | `npm run typecheck`, `npm test` | Checks the TypeScript code |
 | `cargo test --lib` (in `src-tauri`) | Runs the Rust tests |
 
-`npm run release` also signs the setup program for automatic updates, so it needs the project's private key. If you publish your own version, create a key with `npx tauri signer generate` and change the public key and address in `src-tauri/tauri.conf.json`, and the address in `scripts/release.mjs`.
-
-### Where things are
+`npm run release` signs the setup for automatic updates, so it needs the project's private key. To publish your own version, create a key with `npx tauri signer generate`, then change the public key and address in `src-tauri/tauri.conf.json` and the address in `scripts/release.mjs`.
 
 | Folder | Contents |
 | --- | --- |
-| `src/renderer` | The island and Settings (React, TypeScript, Tailwind) |
-| `src-tauri` | The Windows app (Rust, Tauri 2) |
+| `src` | The island and Settings (React, TypeScript, Tailwind) |
+| `src-tauri` | The Windows app (Rust, Tauri 2), with speech recognition in `tinyasr` and `ggml` |
 | `chrome-island-bridge` | The Chrome extension |
 | `installer` | The setup program (C# with a React interface) |
 | `resources` | Icons, greetings and the MCP server |
-| `src/main`, `src/preload` | The earlier Electron version, no longer used |
+| `training` | The wordings the voice model learns from |
+
+What changed in each version is in the [changelog](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Voice commands use [TinyASR](https://github.com/dkaraush/tinyasr) (Apache 2.0), Silero VAD and ggml (both MIT), and a model based on FunctionGemma ([Gemma Terms of Use](https://ai.google.dev/gemma/terms)): [notices](resources/voice-licenses.txt).
+
+The photos in the pictures are public domain (CC0). App names and icons belong to their owners. WindAI is not connected to them.

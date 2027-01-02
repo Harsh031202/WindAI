@@ -45,6 +45,26 @@ namespace WindAISetup
         [DllImport("user32.dll")]
         public static extern bool ReleaseCapture();
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Margins
+        {
+            public int Left, Right, Top, Bottom;
+        }
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref Margins margins);
+
+        public const uint PF_AVX2 = 40;
+
+        [DllImport("kernel32.dll")]
+        public static extern bool IsProcessorFeaturePresent(uint feature);
+
+        [DllImport("gdi32.dll")]
+        public static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+
+        [DllImport("user32.dll")]
+        public static extern int SetWindowRgn(IntPtr hWnd, IntPtr region, bool redraw);
+
         [DllImport("user32.dll")]
         public static extern IntPtr SendMessage(IntPtr hWnd, int Msg, IntPtr wParam, IntPtr lParam);
 
@@ -1435,7 +1455,7 @@ namespace WindAISetup
         private readonly object _webViewLock = new object();
         private readonly object _detectorLock = new object();
 
-        private WebView2CompositionControl _webView;
+        private WebView2 _webView;
         private ChromeExtensionDetector _chromeDetector;
         private bool _isBusy;
         private bool _isClosed;
@@ -1450,14 +1470,20 @@ namespace WindAISetup
             _sevenZipPath = Path.Combine(runtimeDir, "7za.exe");
 
             Title = isUninstallMode ? ("Uninstall " + AppName) : AppName;
-            Width = 580;
-            Height = 452;
+            Width = 600;
             WindowStyle = WindowStyle.None;
-            AllowsTransparency = true;
             Background = System.Windows.Media.Brushes.Transparent;
             ResizeMode = ResizeMode.NoResize;
             ShowInTaskbar = true;
-            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            // At the top of the screen, where WindAI lives. One that runs is there already, and would
+            // open below the mouse, so then in the middle.
+            Topmost = true;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Rect screen = SystemParameters.WorkArea;
+            Height = Math.Min(560, screen.Height);
+            Left = screen.Left + (screen.Width - Width) / 2;
+            bool taken = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(ExeName)).Length > 0;
+            Top = screen.Top + (taken ? Math.Max(0, (screen.Height - Height) / 2) : 0);
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
 
@@ -1466,7 +1492,7 @@ namespace WindAISetup
             Grid root = new Grid();
             root.Background = System.Windows.Media.Brushes.Transparent;
 
-            _webView = new WebView2CompositionControl();
+            _webView = new WebView2();
             _webView.DefaultBackgroundColor = System.Drawing.Color.Transparent;
             _webView.HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch;
             _webView.VerticalAlignment = System.Windows.VerticalAlignment.Stretch;
@@ -1475,6 +1501,7 @@ namespace WindAISetup
             root.Children.Add(_webView);
             Content = root;
 
+            SourceInitialized += MakeSeeThrough;
             Loaded += OnWindowLoaded;
             Closing += OnWindowClosing;
             Closed += OnWindowClosed;
@@ -1500,6 +1527,28 @@ namespace WindAISetup
             }
         }
 
+        /// Not AllowsTransparency: with that every picture is copied by the processor, and the
+        /// animations stutter.
+        private void MakeSeeThrough(object sender, EventArgs e)
+        {
+            HwndSource source = (HwndSource)PresentationSource.FromVisual(this);
+            source.CompositionTarget.BackgroundColor = System.Windows.Media.Colors.Transparent;
+            NativeMethods.Margins all = new NativeMethods.Margins();
+            all.Left = all.Right = all.Top = all.Bottom = -1;
+            NativeMethods.DwmExtendFrameIntoClientArea(source.Handle, ref all);
+        }
+
+        /// The window ends around the island, so clicks beside it reach what is behind.
+        private void HandleSetArea(double width, double height)
+        {
+            double scale = PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11;
+            int left = (int)Math.Floor((ActualWidth - width) / 2 * scale);
+            int right = (int)Math.Ceiling((ActualWidth + width) / 2 * scale);
+            IntPtr area = NativeMethods.CreateRectRgn(left, 0, right, (int)Math.Ceiling(height * scale));
+            // Windows owns the area from here on.
+            NativeMethods.SetWindowRgn(new WindowInteropHelper(this).Handle, area, true);
+        }
+
         private async void OnWindowLoaded(object sender, RoutedEventArgs e)
         {
             try
@@ -1508,7 +1557,8 @@ namespace WindAISetup
                 CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(
                     null,
                     Path.Combine(_runtimeDir, "webview2-data"),
-                    null
+                    // The newer drawing engine stops about 0.1 s for everything it draws the first time.
+                    new CoreWebView2EnvironmentOptions("--disable-features=SkiaGraphite")
                 );
 
                 await _webView.EnsureCoreWebView2Async(env);
@@ -1538,6 +1588,7 @@ namespace WindAISetup
                     "window.__WINDAI_INIT_MODE__ = '" + initMode + "';"
                 );
                 core.Navigate("https://" + VirtualHostName + "/index.html");
+                _webView.Focus();
             }
             catch (Exception ex)
             {
@@ -1660,6 +1711,11 @@ namespace WindAISetup
                 case "get-defaults":
                     HandleGetDefaults(reqId);
                     break;
+                case "set-area":
+                    double areaWidth = Convert.ToDouble(msg["width"]);
+                    double areaHeight = Convert.ToDouble(msg["height"]);
+                    Dispatcher.BeginInvoke(new Action(delegate { HandleSetArea(areaWidth, areaHeight); }));
+                    break;
                 case "drag-window":
                     Dispatcher.BeginInvoke(new Action(BeginWindowDrag));
                     break;
@@ -1679,20 +1735,11 @@ namespace WindAISetup
                 case "pick-folder":
                     HandlePickFolder(reqId, GetString(msg, "currentPath"));
                     break;
-                case "open-folder":
-                    HandleOpenFolder(GetString(msg, "targetPath"));
-                    break;
-                case "copy-path":
-                    HandleCopyPath(reqId, GetString(msg, "targetPath"));
-                    break;
-                case "skip-chrome-extension":
-                    StopChromeDetector();
-                    break;
-                case "open-chrome-extensions":
-                    HandleOpenChromeExtensions(GetString(msg, "extDir"));
+                case "open-chrome":
+                    HandleOpenChrome();
                     break;
                 case "launch-app":
-                    HandleLaunchApp(GetString(msg, "exePath"), GetString(msg, "installDir"));
+                    HandleLaunchApp(GetString(msg, "exePath"), GetString(msg, "installDir"), msg["voice"] as bool?);
                     break;
                 case "start-install":
                     HandleStartInstall(reqId, msg);
@@ -1891,6 +1938,7 @@ namespace WindAISetup
             defaults["createStartMenuShortcut"] = true;
             defaults["antigravityDetected"] = DetectAntigravity();
             defaults["claudeDetected"] = Directory.Exists(ClaudeDir());
+            defaults["voiceSupported"] = NativeMethods.IsProcessorFeaturePresent(NativeMethods.PF_AVX2);
 
             SendResponse(reqId, true, defaults, null);
         }
@@ -1899,14 +1947,18 @@ namespace WindAISetup
         {
             Dispatcher.BeginInvoke(new Action(delegate
             {
-                string selected = null;
+                Dictionary<string, object> selected = null;
                 try
                 {
                     using (FolderBrowserDialog dialog = new FolderBrowserDialog())
                     {
                         dialog.Description = "Choose where to install WindAI";
                         dialog.ShowNewFolderButton = true;
-                        if (!string.IsNullOrEmpty(currentPath) && Directory.Exists(currentPath))
+                        while (!string.IsNullOrEmpty(currentPath) && !Directory.Exists(currentPath))
+                        {
+                            currentPath = Path.GetDirectoryName(currentPath);
+                        }
+                        if (!string.IsNullOrEmpty(currentPath))
                         {
                             dialog.SelectedPath = currentPath;
                         }
@@ -1916,7 +1968,11 @@ namespace WindAISetup
                         DialogResult result = dialog.ShowDialog(owner);
                         if (result == System.Windows.Forms.DialogResult.OK && !string.IsNullOrEmpty(dialog.SelectedPath))
                         {
-                            selected = dialog.SelectedPath;
+                            string picked = dialog.SelectedPath;
+                            selected = new Dictionary<string, object>();
+                            selected["path"] = picked;
+                            selected["hasWindAI"] = File.Exists(Path.Combine(picked, ExeName)) ||
+                                string.Equals(Path.GetFileName(picked), AppName, StringComparison.OrdinalIgnoreCase);
                         }
                     }
                 }
@@ -1928,109 +1984,19 @@ namespace WindAISetup
             }));
         }
 
-        private void HandleOpenFolder(string targetPath)
+        /// Without an address: Chrome ignores chrome://extensions from another program.
+        private static void HandleOpenChrome()
         {
-            if (string.IsNullOrEmpty(targetPath))
-            {
-                return;
-            }
             try
             {
-                if (Directory.Exists(targetPath) || File.Exists(targetPath))
-                {
-                    ProcessStartInfo psi = new ProcessStartInfo();
-                    psi.FileName = "explorer.exe";
-                    psi.Arguments = "\"" + targetPath + "\"";
-                    psi.UseShellExecute = true;
-                    Process.Start(psi);
-                }
+                ProcessStartInfo psi = new ProcessStartInfo();
+                psi.FileName = FindChromeExecutable();
+                psi.UseShellExecute = true;
+                Process.Start(psi);
             }
             catch
             {
             }
-        }
-
-        private bool SetClipboardSync(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return false;
-            bool ok = false;
-            Dispatcher.Invoke(new Action(delegate
-            {
-                for (int attempt = 0; attempt < 3; attempt++)
-                {
-                    try
-                    {
-                        System.Windows.Clipboard.SetText(text);
-                        ok = true;
-                        break;
-                    }
-                    catch
-                    {
-                        Thread.Sleep(35);
-                    }
-                }
-            }));
-            return ok;
-        }
-
-        private void HandleCopyPath(string reqId, string targetPath)
-        {
-            Dispatcher.BeginInvoke(new Action(delegate
-            {
-                bool ok = false;
-                if (!string.IsNullOrEmpty(targetPath))
-                {
-                    for (int attempt = 0; attempt < 2; attempt++)
-                    {
-                        try
-                        {
-                            System.Windows.Clipboard.SetText(targetPath);
-                            ok = true;
-                            break;
-                        }
-                        catch
-                        {
-                            Thread.Sleep(40);
-                        }
-                    }
-                }
-                SendResponse(reqId, true, ok, null);
-            }));
-        }
-
-        private void HandleOpenChromeExtensions(string extDir)
-        {
-            Dispatcher.BeginInvoke(new Action(delegate
-            {
-                if (!string.IsNullOrEmpty(extDir))
-                {
-                    for (int attempt = 0; attempt < 2; attempt++)
-                    {
-                        try
-                        {
-                            System.Windows.Clipboard.SetText(extDir);
-                            break;
-                        }
-                        catch
-                        {
-                            Thread.Sleep(35);
-                        }
-                    }
-                }
-
-                try
-                {
-                    string chromeExe = FindChromeExecutable();
-                    ProcessStartInfo psi = new ProcessStartInfo();
-                    psi.FileName = chromeExe;
-                    psi.Arguments = "chrome://extensions";
-                    psi.UseShellExecute = true;
-                    Process.Start(psi);
-                }
-                catch
-                {
-                }
-            }));
         }
 
         private static string FindChromeExecutable()
@@ -2082,8 +2048,54 @@ namespace WindAISetup
             return "chrome.exe";
         }
 
-        private void HandleLaunchApp(string exePath, string installDir)
+        /// WindAI turns voice commands on when it starts, and then gets the model for them.
+        internal static void SaveVoiceChoice(string statePath, bool on)
         {
+            JavaScriptSerializer json = new JavaScriptSerializer();
+            json.MaxJsonLength = int.MaxValue;
+            Dictionary<string, object> state = null;
+            try
+            {
+                state = json.Deserialize<Dictionary<string, object>>(File.ReadAllText(statePath));
+            }
+            catch
+            {
+                // None yet, or one that WindAI can't read either.
+            }
+            state = state ?? new Dictionary<string, object>();
+            object settings;
+            state.TryGetValue("settings", out settings);
+            Dictionary<string, object> values = settings as Dictionary<string, object> ?? new Dictionary<string, object>();
+            values["voiceEnabled"] = on;
+            state["settings"] = values;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(statePath));
+            string temp = statePath + ".setup";
+            File.WriteAllText(temp, json.Serialize(state));
+            if (File.Exists(statePath))
+            {
+                File.Replace(temp, statePath, null);
+            }
+            else
+            {
+                File.Move(temp, statePath);
+            }
+        }
+
+        private void HandleLaunchApp(string exePath, string installDir, bool? voice)
+        {
+            if (voice.HasValue)
+            {
+                try
+                {
+                    SaveVoiceChoice(Path.Combine(GetWindAiAppDataDir(), "state.json"), voice.Value);
+                }
+                catch
+                {
+                    // It can still be changed in Settings.
+                }
+            }
+
             // Synchronously release port 48923 BEFORE starting WindAI
             StopChromeDetector();
             StartWindAI(exePath, installDir);
@@ -2139,7 +2151,7 @@ namespace WindAISetup
                 Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 "WindAI.lnk"
             ));
-            bool startMenuShortcut = File.Exists(StartMenuShortcutPath());
+            bool startMenuShortcut = File.Exists(StartMenuShortcutPath()) || File.Exists(OldStartMenuShortcutPath());
             bool launchAtStartup;
             using (RegistryKey runKey = Registry.CurrentUser.OpenSubKey(RunRegPath))
             {
@@ -2476,8 +2488,7 @@ namespace WindAISetup
 
                 if (enableChrome && !isUpdate)
                 {
-                    // Copy extension path to clipboard and launch detector BEFORE returning ok
-                    SetClipboardSync(chromeBridgePath);
+                    // Before returning ok. The path is copied once it is needed.
                     StartChromeDetector(chromeBridgePath, installToken);
                 }
 
@@ -3212,8 +3223,26 @@ namespace WindAISetup
         {
             return Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                @"Microsoft\Windows\Start Menu\Programs\WindAI.lnk"
+                @"Microsoft\Windows\Start Menu\Programs\WindAI\WindAI.lnk"
             );
+        }
+
+        /// Up to version 1.2.1 it had no folder.
+        private static string OldStartMenuShortcutPath()
+        {
+            return Path.GetDirectoryName(StartMenuShortcutPath()) + ".lnk";
+        }
+
+        private static void RemoveStartMenuShortcuts()
+        {
+            string folder = Path.GetDirectoryName(StartMenuShortcutPath());
+            TryDeleteFileWithRetry(OldStartMenuShortcutPath(), 2);
+            TryDeleteFileWithRetry(StartMenuShortcutPath(), 2);
+            TryDeleteFileWithRetry(Path.Combine(folder, "Uninstall WindAI.lnk"), 2);
+            if (Directory.Exists(folder) && !IsDirectoryNonEmpty(folder))
+            {
+                Directory.Delete(folder, false);
+            }
         }
 
         /// <summary>WindAI adds this task itself, for an early start; the name is the one in startup.rs.</summary>
@@ -3234,7 +3263,7 @@ namespace WindAISetup
         {
             try
             {
-                TryDeleteFileWithRetry(StartMenuShortcutPath(), 2);
+                RemoveStartMenuShortcuts();
             }
             catch
             {
@@ -3689,6 +3718,14 @@ namespace WindAISetup
                     }
                 };
                 proc.BeginErrorReadLine();
+                try
+                {
+                    // The island on screen goes first.
+                    proc.PriorityClass = ProcessPriorityClass.BelowNormal;
+                }
+                catch
+                {
+                }
 
                 char[] charBuf = new char[512];
                 StringBuilder segment = new StringBuilder();
@@ -3801,16 +3838,20 @@ namespace WindAISetup
             bool createStartMenuShortcut
         )
         {
-            string startMenuShortcut = StartMenuShortcutPath();
+            try
+            {
+                RemoveStartMenuShortcuts();
+            }
+            catch
+            {
+            }
             if (createStartMenuShortcut)
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(startMenuShortcut));
-                CreateShortcut(startMenuShortcut, exePath, installDir, "WindAI");
-            }
-            else
-            {
-                // Earlier versions always made one.
-                TryDeleteFileWithRetry(startMenuShortcut, 2);
+                // Windows shows a folder only when more than one thing is in it.
+                string folder = Path.GetDirectoryName(StartMenuShortcutPath());
+                Directory.CreateDirectory(folder);
+                CreateShortcut(StartMenuShortcutPath(), exePath, installDir, "WindAI");
+                CreateShortcut(Path.Combine(folder, "Uninstall WindAI.lnk"), uninstallExePath, installDir, "Uninstall WindAI");
             }
 
             string desktopShortcut = Path.Combine(

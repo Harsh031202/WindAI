@@ -21,6 +21,10 @@ installer/.build/
 .env.*
 
 # Local files
+design/
+training/*
+# The app is built with this one.
+!training/wishes.txt
 *.log
 *.bak*
 .claude/

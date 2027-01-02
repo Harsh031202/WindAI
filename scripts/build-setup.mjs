@@ -43,7 +43,7 @@ const FX_DIR = 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319';
 const CSC_EXE = path.join(FX_DIR, 'csc.exe');
 const WPF_DIR = path.join(FX_DIR, 'WPF');
 const TRAILER_MAGIC = 'WINDAI7Z';
-const RESOURCE_FILES = ['greetings.txt', 'island-mcp.mjs'];
+const RESOURCE_FILES = ['greetings.txt', 'island-mcp.mjs', 'voice-licenses.txt'];
 // Read from the folder: Chrome rejects the whole extension if one file its manifest names is missing.
 const BRIDGE_FILES = readdirSync(BRIDGE_SRC_DIR).filter(
   (name) => name === 'manifest.json' || name.endsWith('.js'),

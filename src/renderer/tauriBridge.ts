@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
+  Agenda,
   AddTodoInput,
   AlertPayload,
   AppSettings,
@@ -12,14 +13,18 @@ import type {
   ChromeDownloadsState,
   City,
   ControlState,
+  MoreControl,
+  MoreControls,
   DownloadCommand,
   InitialIslandState,
+  InstalledApp,
   IntegrationsStatus,
   IslandAPI,
   LyricsText,
   MediaCommand,
   MediaSessionItem,
   NativeProgressItem,
+  NotificationHistory,
   NotificationItem,
   NotificationReplyResult,
   PcStats,
@@ -30,10 +35,15 @@ import type {
   ShelfHover,
   ShelfItem,
   SoundOutput,
+  TileAction,
   TodoItem,
   UpdateTodoInput,
+  VoiceShown,
+  VoiceStatus,
+  VoiceTimer,
   Weather,
   WifiNetworks,
+  CalendarEvent,
 } from '@shared/types';
 
 function subscribe<T>(eventName: string, callback: (payload: T) => void): () => void {
@@ -254,6 +264,28 @@ export function getControlState(): Promise<ControlState> {
   return invoke<ControlState>('get_control_state');
 }
 
+export function getMoreControls(kinds: MoreControl[]): Promise<MoreControls> {
+  return invoke<MoreControls>('get_more_controls', { kinds });
+}
+
+export function setMoreControl(kind: MoreControl, on: boolean): Promise<void> {
+  return invoke<void>('set_more_control', { kind, on });
+}
+
+/** Closes the island first. */
+export function runTileAction(action: TileAction): void {
+  void invoke('run_tile_action', { action }).catch(() => {});
+}
+
+export function getInstalledApps(): Promise<InstalledApp[]> {
+  return invoke<InstalledApp[]>('get_installed_apps');
+}
+
+/** Closes the island too. */
+export function openInstalledApp(id: string): void {
+  void invoke('open_installed_app', { id }).catch(() => {});
+}
+
 export function setRadio(kind: 'wifi' | 'bluetooth', on: boolean): Promise<void> {
   return invoke<void>('set_radio', { kind, on });
 }
@@ -341,6 +373,46 @@ export function onFocusOver(callback: () => void): () => void {
 }
 
 /** True while something is in fullscreen and the user wants no interruptions then. */
+export function onVoiceState(callback: (shown: Omit<VoiceShown, 'kind'> & { kind: VoiceShown['kind'] | 'closed' }) => void): () => void {
+  return subscribe('voice:state', callback);
+}
+
+/** 0..1, about 30 times a second while the keys are held. */
+export function onVoiceLevel(callback: (level: number) => void): () => void {
+  return subscribe('voice:level', callback);
+}
+
+/** Someone said "find" and these words. */
+export function onVoiceFind(callback: (words: string) => void): () => void {
+  return subscribe('voice:find', callback);
+}
+
+/** Someone asked to see this tab of the island. */
+export function onVoiceShow(callback: (tab: 'todos' | 'inbox') => void): () => void {
+  return subscribe('voice:show', callback);
+}
+
+/** "Set a timer for ten minutes", "stop the timer". */
+export function onVoiceTimer(callback: (order: VoiceTimer) => void): () => void {
+  return subscribe('voice:timer', callback);
+}
+
+export function getVoiceStatus(): Promise<VoiceStatus> {
+  return invoke<VoiceStatus>('get_voice_status');
+}
+
+export function onVoiceStatus(callback: (status: VoiceStatus) => void): () => void {
+  return subscribe('voice:status', callback);
+}
+
+export function getVoiceModel(): void {
+  void invoke('get_voice_model').catch(() => {});
+}
+
+export function openMicrophoneSettings(): void {
+  void invoke('open_microphone_settings').catch(() => {});
+}
+
 export function onFullscreenQuiet(callback: (quiet: boolean) => void): () => void {
   void invoke<boolean>('is_fullscreen_quiet').then(callback).catch(() => {});
   return subscribe<boolean>('island:fullscreen', callback);
@@ -371,6 +443,34 @@ export function searchCities(name: string): Promise<City[]> {
 
 export function getWeather({ latitude, longitude }: City): Promise<Weather> {
   return invoke<Weather>('get_weather', { latitude, longitude });
+}
+
+/** What was saved last, without going online. */
+export function getCalendar(): Promise<Agenda> {
+  return invoke<Agenda>('get_calendar');
+}
+
+/** The saved events between two times, such as those of another month. */
+export function getCalendarDays(from: number, to: number): Promise<CalendarEvent[]> {
+  return invoke<CalendarEvent[]>('get_calendar_days', { from, to });
+}
+
+export function syncCalendar(): Promise<Agenda> {
+  return invoke<Agenda>('sync_calendar');
+}
+
+/** Rejects with a CalendarProblem. */
+export function addCalendar(link: string): Promise<Agenda> {
+  return invoke<Agenda>('add_calendar', { link });
+}
+
+export function removeCalendar(id: string): Promise<Agenda> {
+  return invoke<Agenda>('remove_calendar', { id });
+}
+
+/** Google's page for a new event at that time, or without one its settings. */
+export function openGoogleCalendar(at: number | null): void {
+  void invoke('open_google_calendar', { at }).catch(() => undefined);
 }
 
 /** Null when there are no lyrics; rejects when LRCLIB could not be asked. */
@@ -425,6 +525,11 @@ export function onShelfDropped(callback: (kept: boolean) => void): () => void {
 /** The best matches first. Without words: the newest files. */
 export function searchFiles(query: string): Promise<SearchResults> {
   return invoke<SearchResults>('search_files', { query });
+}
+
+/** So that "open it" can be about them. */
+export function tellVoiceFiles(paths: string[], selected: number): void {
+  void invoke('voice_files_shown', { paths, selected }).catch(() => {});
 }
 
 export function openFoundFile(path: string): Promise<boolean> {
@@ -521,6 +626,8 @@ const tauriIslandAPI: IslandAPI = {
   markChatRead: (id: string) => invoke<NotificationReplyResult>('mark_chat_read', { id }),
   copyMailCode: (id: string) => invoke<boolean>('copy_mail_code', { id }),
   openMailLink: (id: string) => invoke<boolean>('open_mail_link', { id }),
+  getNotificationHistory: () => invoke<NotificationHistory>('get_notification_history'),
+  clearNotificationHistory: () => invoke<void>('clear_notification_history'),
   dismissNativeProgress: (id: string) =>
     invoke<NativeProgressItem[]>('dismiss_native_progress', { id }),
   focusWindow: (hwnd: number) => invoke<void>('focus_window', { hwnd }),

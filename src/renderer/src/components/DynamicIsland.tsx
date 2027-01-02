@@ -60,6 +60,7 @@ import type {
   NotificationItem,
   TodoItem,
   UpdateTodoInput,
+  VoiceShown,
 } from '@shared/types';
 import {
   getAppSettings,
@@ -76,6 +77,11 @@ import {
   onPreviewGreeting,
   onSettingsPreview,
   onSettingsUpdated,
+  onVoiceFind,
+  onVoiceShow,
+  onVoiceTimer,
+  onVoiceState,
+  openMicrophoneSettings,
   onShelfDrag,
   onShelfDropped,
   onShelfHover,
@@ -91,6 +97,7 @@ import {
   waitUntilSignedIn,
 } from '../../tauriBridge';
 import { useMusicBreath } from '@renderer/hooks/useMusicBreath';
+import { useVoice } from '@renderer/hooks/useVoice';
 import { EXAMPLE_ID, exampleSession } from '@renderer/utils/exampleSong';
 import { isMusicService, musicPlayers, musicPlayersOn } from '@renderer/utils/musicSource';
 import { PRESETS, resolveGraphics, useOnBattery } from '@renderer/graphics';
@@ -98,16 +105,26 @@ import { setFrameRate } from '@renderer/frameRate';
 import { agentAccent } from './AgentLogo';
 import { AlertView } from './AlertView';
 import { readControls } from './ControlPanel';
-import { ExpandedView, LONG_SIZE, PANEL_HEIGHT, type FitHeights, type IslandTab } from './ExpandedView';
+import {
+  ExpandedView,
+  LONG_SIZE,
+  PAGER_HEIGHT,
+  PANEL_HEIGHT,
+  type FitHeights,
+  type IslandTab,
+} from './ExpandedView';
 import { DROP_LONG, DROP_SQUARE, DropSquare } from './DropSquare';
 import { GlimpseView } from './GlimpseView';
 import { GreetingView } from './GreetingView';
 import { HoverView } from './HoverView';
 import { IdleView } from './IdleView';
 import { LiquidGlass } from './LiquidGlass';
+import { VoiceView, voiceSize } from './VoiceView';
 import { MusicWaves } from './MusicWaves';
 import { SEARCH_SIZE, SearchPanel } from './SearchPanel';
+import { savedTiles } from './tileList';
 import { VolumeMixer } from './VolumeMixer';
+import { readCalendar } from './CalendarTile';
 import { readWeather } from './WeatherTile';
 import { WelcomeView, type WelcomeStep } from './WelcomeView';
 
@@ -120,9 +137,11 @@ type IslandViewMode =
   | 'alert'
   | 'expanded'
   | 'search'
-  | 'drop';
+  | 'drop'
+  | 'voice';
 
 const TOP_PAD = 12;
+const LISTENING: VoiceShown = { kind: 'listening' };
 const STAGE_WIDTH = 540;
 
 const SHELL_RADIUS: Record<IslandViewMode, number> = {
@@ -135,6 +154,7 @@ const SHELL_RADIUS: Record<IslandViewMode, number> = {
   expanded: 32,
   search: 32,
   drop: 38,
+  voice: 29,
 };
 
 const ALERT_DURATION_MS = 5000;
@@ -303,6 +323,7 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   bigTile: 'weather',
   temperatureUnit: 'celsius',
   weatherCity: null,
+  voiceEnabled: false,
 };
 
 function glimpseScaleForPreset(preset: AppSettings['glimpseDurationPreset']): number {
@@ -351,9 +372,13 @@ export function DynamicIsland() {
   const [antigravityIconDataUrl, setAntigravityIconDataUrl] = useState<string | null>(null);
   const [hovered, setHovered] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  /** The search takes the place of the tabs. */
-  const [searching, setSearching] = useState(false);
-  if (searching && !expanded) setSearching(false);
+  /** The search takes the place of the tabs, and starts with these words. */
+  const [searching, setSearching] = useState<string | null>(null);
+  if (searching !== null && !expanded) setSearching(null);
+  const [voiceState, voiceWave] = useVoice();
+  /** An open microphone always shows: in the search, or else as the pill. */
+  const voice = voiceState?.kind !== 'behind' ? voiceState : searching === null ? LISTENING : null;
+  const spokenSearchRef = useRef(false);
   const [activeTab, setActiveTab] = useState<IslandTab>('control');
   const [activeAlert, setActiveAlert] = useState<AlertPayload | null>(null);
   const [greetingText, setGreetingText] = useState<string | null>(() =>
@@ -480,12 +505,14 @@ export function DynamicIsland() {
     ? 'welcome'
     : dropping
       ? 'drop'
+      : voice
+        ? 'voice'
       : trying && activeGlimpse // the example for how long pop-ups stay
         ? 'glimpse'
         : trying && greetingText !== null
           ? 'greeting'
           : expanded
-            ? searching
+            ? searching !== null
               ? 'search'
               : 'expanded'
             : activeAlert
@@ -721,7 +748,7 @@ export function DynamicIsland() {
       }
 
       setActiveTab(resolvedTab);
-      setSearching(false);
+      setSearching(null);
       if (resolvedTab === 'inbox') {
         void window.islandAPI.markNotificationsRead().then((next) => {
           notificationsRef.current = next;
@@ -1392,11 +1419,13 @@ export function DynamicIsland() {
     );
   }, []);
   const long = appSettings.islandShape === 'length';
-  const expandedHeight = long
-    ? LONG_SIZE.h
-    : ((activeTab === 'todos' || activeTab === 'inbox' || activeTab === 'clipboard'
-        ? fitHeights[activeTab]
-        : undefined) ?? PANEL_HEIGHT);
+  const expandedHeight =
+    (activeTab === 'control' ? PAGER_HEIGHT : 0) +
+    (long
+      ? LONG_SIZE.h
+      : ((activeTab === 'todos' || activeTab === 'inbox' || activeTab === 'clipboard'
+          ? fitHeights[activeTab]
+          : undefined) ?? PANEL_HEIGHT));
 
   // The volume box hangs below the control center, clear of the outline that music pushes out.
   // Steps of 4 are whole pixels at 125 % too; between two pixels, glass makes the text soft.
@@ -1417,6 +1446,10 @@ export function DynamicIsland() {
     if (viewMode === 'drop') {
       const { w, h } = long ? DROP_LONG : DROP_SQUARE;
       return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h, r: long ? 32 : SHELL_RADIUS.drop };
+    }
+    if (voice) {
+      const { w, h } = voiceSize(voice);
+      return { x: (PAGE_WIDTH - w) / 2, y: TOP_PAD, w, h, r: h / 2 };
     }
     if (viewMode === 'expanded') {
       const w = long ? LONG_SIZE.w : 432;
@@ -1514,6 +1547,7 @@ export function DynamicIsland() {
     long,
     nativeProgress,
     viewMode,
+    voice,
     welcome,
     welcomeName,
   ]);
@@ -1728,7 +1762,7 @@ export function DynamicIsland() {
       }
       if (scene === 'popup') {
         samplePopupRef.current = true;
-      } else if (scene && (activeTab !== scene || searching || !expanded)) {
+      } else if (scene && (activeTab !== scene || searching !== null || !expanded)) {
         openExpanded(scene, false, false);
         sceneReadyRef.current = performance.now() + TAB_MS;
       }
@@ -1749,7 +1783,10 @@ export function DynamicIsland() {
         appSettingsRef.current = next;
         setAppSettings(next);
         setWindowSize(next.islandSize);
-        if (next.bigTile === 'weather' && next.weatherCity) void readWeather(next.weatherCity);
+        const placed = savedTiles(next.islandShape === 'length');
+        const has = (id: string) => (placed ? placed.some((tile) => tile.id === id) : next.bigTile === id);
+        if (has('weather') && next.weatherCity) void readWeather(next.weatherCity);
+        if (has('calendar')) void readCalendar();
       })
       .catch(() => {});
 
@@ -1893,6 +1930,50 @@ export function DynamicIsland() {
       }),
     [dismissGlimpse],
   );
+
+  // Commands go to the app the user was in, so the island lets go of the keyboard.
+  useEffect(
+    () =>
+      onVoiceState(({ kind }) => {
+        if (kind !== 'listening') return;
+        wakeFromSleep();
+        cancelGreeting();
+        contractToIdle();
+      }),
+    [cancelGreeting, contractToIdle, wakeFromSleep],
+  );
+  useEffect(
+    () =>
+      onVoiceFind((words) => {
+        openExpanded('control');
+        setSearching(words);
+        spokenSearchRef.current = true;
+      }),
+    [openExpanded],
+  );
+  useEffect(() => onVoiceShow((tab) => openExpanded(tab)), [openExpanded]);
+  useEffect(
+    () =>
+      onVoiceTimer((order) => {
+        const timer = useFocusStore.getState();
+        if (order.do === 'pause') timer.pause();
+        else if (order.do === 'resume') {
+          // Starting one that runs would begin again.
+          if (timer.paused) timer.start();
+        } else timer.stop();
+        if (order.do !== 'start') return;
+        timer.add(order.ms);
+        timer.start();
+      }),
+    [],
+  );
+  // The next command is done with it.
+  useEffect(() => {
+    if (voiceState?.kind !== 'listening' || !spokenSearchRef.current) return;
+    spokenSearchRef.current = false;
+    contractToIdle();
+  }, [voiceState, contractToIdle]);
+  const voiceClick = voice?.icon === 'microphone' ? openMicrophoneSettings : undefined;
 
   // Receive authoritative hover transitions from Rust's 60 Hz cursor poller
   useEffect(() => {
@@ -2424,19 +2505,25 @@ export function DynamicIsland() {
     (viewMode === 'idle' || viewMode === 'hover' || (viewMode === 'expanded' && activeTab === 'media'));
   // The Media tab shows one player at a time, and only the page of the song itself moves with it.
   const heard =
-    viewMode === 'expanded' && activeTab === 'media'
-      ? musicPlayersOn(selectedSession, sessions, appSettings.breatheWithYoutube)
-      : players;
+    viewMode === 'voice'
+      ? [] // the outline moves with the voice instead
+      : viewMode === 'expanded' && activeTab === 'media'
+        ? musicPlayersOn(selectedSession, sessions, appSettings.breatheWithYoutube)
+        : players;
   const breath = useMusicBreath((graphics.thump || wavesVisible) && listening ? heard : [], selectedSession?.id === EXAMPLE_ID);
   const wavesOn = wavesVisible && listening && heard.length > 0;
   const push = graphics.thump ? strength : 0;
   // 8px on the compact pill, 11px open; more would leave the window, which starts 12px above.
-  const outset = useTransform(() => breath.get() * Math.min(11.5, push * (7.5 + shellH.get() / 80)));
+  const outset = useTransform(
+    () =>
+      breath.get() * Math.min(11.5, push * (7.5 + shellH.get() / 80)) +
+      (prefersReducedMotion ? 0 : 4 * voiceWave.loud.get()),
+  );
   const outerW = useTransform(() => shellW.get() + 2 * outset.get());
   const outerH = useTransform(() => shellH.get() + 2 * outset.get());
   const outerR = useTransform(() => shellR.get() + outset.get());
   const outerY = useTransform(() => shellY.get() - outset.get());
-  const light = useTransform(() => (graphics.thumpLight ? push * breath.get() : 0));
+  const light = useTransform(() => (graphics.thumpLight ? push * breath.get() : 0) + 0.4 * voiceWave.loud.get());
   const punch = graphics.thumpCover ? 0.1 * push : 0;
   // The cover and the compact pill's content punch along. Set directly: a CSS variable on the shell
   // would restyle everything inside it on every step.
@@ -2520,6 +2607,7 @@ export function DynamicIsland() {
             radius={outerR}
             outset={outset}
             beat={light}
+            voice={prefersReducedMotion ? undefined : voiceWave}
             tint={graphics.glassTint}
             fps={Number(graphics.glassFps)}
             target={visualTarget}
@@ -2701,6 +2789,12 @@ export function DynamicIsland() {
             </motion.div>
           )}
 
+          {viewMode === 'voice' && voice && (
+            <motion.div key={`voice:${voice.kind}`} data-swap="view" {...contentSwap} style={{ width: visualTarget.w }}>
+              <VoiceView shown={voice} loud={voiceWave.loud} wave={glass && !prefersReducedMotion} onClick={voiceClick} />
+            </motion.div>
+          )}
+
           {viewMode === 'expanded' && (
             <motion.div
               key="expanded"
@@ -2716,7 +2810,7 @@ export function DynamicIsland() {
                 activeTab={activeTab}
                 height={expandedHeight}
                 onFit={handleFit}
-                onOpenSearch={() => setSearching(true)}
+                onOpenSearch={() => setSearching('')}
                 onOpenSettings={handleOpenSettings}
                 onSelectTab={handleSelectTab}
                 todos={todos}
@@ -2759,8 +2853,11 @@ export function DynamicIsland() {
           {viewMode === 'search' && (
             <motion.div key="search" data-swap="view" className="self-start" {...contentSwap}>
               <SearchPanel
+                key={searching} // said again with other words
+                words={searching ?? ''}
+                listening={voiceState?.kind === 'behind'}
                 now={now}
-                onClose={() => setSearching(false)}
+                onClose={() => setSearching(null)}
                 onDone={contractToIdle}
                 onInputFocusChange={handleInputFocusChange}
               />

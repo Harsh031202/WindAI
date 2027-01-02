@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { animate, cancelFrame, frame, motionValue, type MotionValue } from 'motion/react';
 import { GlassRenderer, type PxRect } from '@renderer/utils/glassRenderer';
 import { toWindow, trial } from '@renderer/utils/page';
+import type { VoiceWave } from '@renderer/hooks/useVoice';
 import {
   capturePillBackdrop,
   onIslandHoverState,
@@ -20,6 +21,8 @@ interface LiquidGlassProps {
   outset: MotionValue<number>;
   /** 0..1, lights the glass from its rim inwards. */
   beat: MotionValue<number>;
+  /** The voice melts the black away. */
+  voice?: VoiceWave;
   target: { x: number; y: number; w: number; h: number };
   tint: 'clear' | 'normal' | 'dark';
   /** Background refreshes a second while something moves behind the open pill. */
@@ -45,7 +48,7 @@ let surfaces = 0;
 
 /** Extreme-only glass behind the content. It never filters text or controls. */
 export function LiquidGlass(props: LiquidGlassProps) {
-  const { surface, shellRef, morph, radius, outset, beat, tint, active, busy } = props;
+  const { surface, shellRef, morph, radius, outset, beat, voice, tint, active, busy } = props;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
@@ -108,6 +111,8 @@ export function LiquidGlass(props: LiquidGlassProps) {
         pointer: [pointer[0] * dpr, pointer[1] * dpr, hover.get()],
         beat: beat.get(),
         smoke: SMOKE[propsRef.current.tint],
+        voice: voice?.curve.some((height) => height > 0) ? voice.curve : null,
+        rainbow: voice?.rainbow ?? [0, 0],
       });
     };
     // After Motion has written this frame's size, and at most once per frame.
@@ -209,6 +214,7 @@ export function LiquidGlass(props: LiquidGlassProps) {
     };
     const offMorph = [...morph, trial].map((value) => value.on('change', onMorph));
     const offBeat = outset.on('change', requestDraw);
+    const offVoice = voice?.moved.on('change', requestDraw);
 
     const offOrigin = trackWindowOrigin((next) => {
       origin = next;
@@ -250,6 +256,7 @@ export function LiquidGlass(props: LiquidGlassProps) {
       hover.stop();
       offMorph.forEach((off) => off());
       offBeat();
+      offVoice?.();
       offHoverDraw();
       offOrigin();
       offHover();
@@ -261,7 +268,7 @@ export function LiquidGlass(props: LiquidGlassProps) {
       surfaces -= 1;
       if (surfaces === 0) void setExtremeGlassCapture(false);
     };
-  }, [surface, shellRef, morph, radius, outset, beat, contextEpoch]);
+  }, [surface, shellRef, morph, radius, outset, beat, voice, contextEpoch]);
 
   return (
     <div aria-hidden="true" className="island-glass">

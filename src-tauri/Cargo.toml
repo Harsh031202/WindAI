@@ -20,8 +20,17 @@ lto = true
 codegen-units = 1
 strip = true
 
+# It counts a lot, so not built small, and not slowly for the tests either.
+[profile.release.package.tinyasr]
+opt-level = 3
+
+[profile.dev.package.tinyasr]
+opt-level = 3
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+cmake = "0.1"
+cc = "1"
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
@@ -36,10 +45,16 @@ serde_json = { version = "1", features = ["preserve_order"] }
 uuid = { version = "1", features = ["v4"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 base64 = "0.22"
+sha2 = "0.11"
 png = "0.17"
+tinyasr = { path = "tinyasr" }
 flate2 = "1"
 rusqlite = { version = "0.35", features = ["bundled"] }
 notify = "8"
+# Repeating events and time zones of calendars.
+rrule = "0.14"
+chrono = "0.4"
+chrono-tz = "0.10"
 windows-collections = "0.2"
 windows-core = "0.61"
 windows-future = "0.2"
@@ -53,14 +68,19 @@ windows = { version = "0.61", features = [
     "Devices_Radios",
     "Foundation",
     "Foundation_Collections",
+    "Graphics_Imaging",
     "Media_Control",
+    "Media_Ocr",
     "Networking_Connectivity",
+    "Networking_NetworkOperators",
     "Security_Authorization_AppCapabilityAccess",
+    "Security_Cryptography",
     "Storage",
     "Storage_Streams",
     "Win32_Devices_Display",
     "Win32_Devices_FunctionDiscovery",
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
@@ -71,8 +91,10 @@ windows = { version = "0.61", features = [
     "Win32_NetworkManagement_Ndis",
     "Win32_NetworkManagement_WiFi",
     "Win32_Security",
+    "Win32_Security_Cryptography",
     "Win32_Storage_EnhancedStorage",
     "Win32_Storage_FileSystem",
+    "Win32_Storage_Packaging_Appx",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_DataExchange",
@@ -85,6 +107,7 @@ windows = { version = "0.61", features = [
     "Win32_System_Power",
     "Win32_System_Registry",
     "Win32_System_RemoteDesktop",
+    "Win32_System_Shutdown",
     "Win32_System_StationsAndDesktops",
     "Win32_System_SystemInformation",
     "Win32_System_SystemServices",
@@ -93,6 +116,7 @@ windows = { version = "0.61", features = [
     "Win32_System_Variant",
     "Win32_System_WinRT",
     "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_Shell_PropertiesSystem",

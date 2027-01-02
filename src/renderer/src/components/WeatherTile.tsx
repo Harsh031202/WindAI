@@ -5,6 +5,8 @@ import type { AppSettings, City, Weather } from '@shared/types';
 import { airQuality, formatHour, formatTemperature, weatherLook } from '@renderer/utils/weather';
 import { getAppSettings, getWeather, searchCities, updateAppSettings } from '../../tauriBridge';
 import { CardButton } from './ControlCard';
+import { TopButton, useEscape } from './TileParts';
+import type { BigLook } from './tileList';
 import { WeatherIcon } from './WeatherIcon';
 
 const FRESH_MS = 10 * 60_000;
@@ -31,13 +33,16 @@ export async function readWeather(city: City): Promise<boolean> {
 interface WeatherTileProps {
   active: boolean;
   settings: AppSettings;
+  look: BigLook;
+  /** Where the tile is while it is not open, as the open one is larger. */
+  place: React.CSSProperties;
   /** Over the whole control center. */
   wide: boolean;
   onWide: (wide: boolean) => void;
   onInputFocusChange: (focused: boolean) => void;
 }
 
-export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange }: WeatherTileProps) {
+export function WeatherTile({ active, settings, look, place, wide, onWide, onInputFocusChange }: WeatherTileProps) {
   const { weatherCity: city, temperatureUnit: unit } = settings;
   const long = settings.islandShape === 'length';
   const still = useReducedMotion();
@@ -47,7 +52,7 @@ export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange
   if (searching && !wide) setSearching(false); // left by changing the tab
   const weather = known(city);
 
-  const place = city && placeOf(city);
+  const there = city && placeOf(city);
   const load = async () => {
     if (!city) return;
     setFailed(false);
@@ -57,25 +62,14 @@ export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange
   const loadRef = useRef(load);
   loadRef.current = load;
   useEffect(() => {
-    if (!active || !place) return;
+    if (!active || !there) return;
     void loadRef.current();
     const timer = setInterval(() => void loadRef.current(), 60_000);
     return () => clearInterval(timer);
-  }, [active, place]);
+  }, [active, there]);
 
   const close = () => onWide(false);
-  const closeRef = useRef(close);
-  closeRef.current = close;
-  useEffect(() => {
-    if (!wide) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault(); // otherwise the island itself closes
-      closeRef.current();
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [wide]);
+  useEscape(wide, close);
 
   const choose = async (weatherCity: City) => {
     await updateAppSettings({ ...(await getAppSettings()), weatherCity }).catch(() => {});
@@ -85,7 +79,8 @@ export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange
   return (
     <>
       <div
-        className="control-part absolute inset-y-0 right-0 w-[200px] long:w-[212px]"
+        className="control-part absolute"
+        style={place}
         data-gone={wide || undefined}
         inert={wide}
       >
@@ -97,7 +92,9 @@ export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange
           className="absolute inset-0 w-full cursor-pointer rounded-[inherit] border-0 bg-transparent p-0"
         />
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center">
-          {!city ? (
+          {look !== 'l' ? (
+            <Little look={look} city={city} weather={weather} failed={failed} moving={active && !wide && !still} settings={settings} />
+          ) : !city ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 pb-2">
               <WeatherIcon code={2} day moving={active && !wide && !still} size={long ? 88 : 124} />
               <span className="flex items-center gap-1.5 text-[13px] font-semibold text-white/95">
@@ -136,7 +133,7 @@ export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange
       </div>
 
       <div
-        className="control-part absolute inset-y-0 right-0 w-[408px] long:w-[533px]"
+        className="control-part absolute right-0 top-0 h-[216px] w-[408px] long:h-[144px] long:w-[640px]"
         data-gone={!wide || undefined}
         inert={!wide}
       >
@@ -200,15 +197,60 @@ export function WeatherTile({ active, settings, wide, onWide, onInputFocusChange
   );
 }
 
-function TopButton({ label, ...button }: { label: string } & React.ComponentProps<'button'>) {
+/** The two smaller sizes of the tile. */
+function Little({
+  look,
+  city,
+  weather,
+  failed,
+  moving,
+  settings,
+}: {
+  look: BigLook;
+  city: City | null;
+  weather: Weather | null;
+  failed: boolean;
+  moving: boolean;
+  settings: AppSettings;
+}) {
+  const long = settings.islandShape === 'length';
+  const picture = (size: number) => (
+    <WeatherIcon code={weather?.code ?? 2} day={weather?.day ?? true} moving={moving} size={size} />
+  );
+  const temperature = weather && formatTemperature(weather.temperature, settings.temperatureUnit);
+  const wait = !city ? 'Choose city' : failed ? 'Offline' : 'Loading…';
+  if (look === 's') {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-between px-1.5 pb-2 pt-1">
+        {picture(long ? 78 : 60)}
+        <span className="w-full text-center">
+          {temperature ? (
+            <span className="tabular-nums-tight block text-[19px] font-semibold leading-6 tracking-[-0.03em] text-white/95">
+              {temperature}
+            </span>
+          ) : (
+            <span className="block text-[11.5px] font-medium leading-6 text-white/75">{wait}</span>
+          )}
+          {long && city && (
+            <span className="block truncate text-[11.5px] font-medium leading-4 text-white/60">{city.name}</span>
+          )}
+        </span>
+      </div>
+    );
+  }
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      {...button}
-      className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-white/70 hover:bg-white/[0.1] hover:text-white"
-    />
+    <>
+      <span className="absolute right-1.5 top-1.5">{picture(92)}</span>
+      <p className="absolute left-3.5 top-3 m-0 max-w-[92px] truncate text-[13px] font-semibold leading-4 tracking-[-0.01em] text-white/95">
+        {city?.name ?? 'Weather'}
+      </p>
+      <span className="tabular-nums-tight absolute bottom-[27px] left-3.5 text-[28px] font-semibold leading-8 tracking-[-0.03em] text-white/95">
+        {temperature}
+      </span>
+      <span className="absolute bottom-3 left-3.5 max-w-[96px] truncate text-[11.5px] font-medium leading-4 text-white/60">
+        {weather ? weatherLook(weather.code, weather.day).text : wait}
+      </span>
+    </>
   );
 }
 

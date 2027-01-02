@@ -51,10 +51,9 @@ function encodeIco(pngEntries) {
 // The metal shading turns to mud below 48 px, so small sizes have their own brighter, larger drawing.
 const small = renderSvg('icon-small.svg', [16, 20, 24, 32, 40]);
 const large = renderSvg('icon.svg', [48, 64, 256]);
-const [tray16, tray32] = renderSvg('tray.svg', [16, 32]);
+const [tray] = renderSvg('tray.svg', [32]);
 
-fs.writeFileSync(path.join(RESOURCES_DIR, 'tray.png'), tray16.buffer);
-fs.writeFileSync(path.join(RESOURCES_DIR, 'tray@2x.png'), tray32.buffer);
+fs.writeFileSync(path.join(RESOURCES_DIR, 'tray@2x.png'), tray.buffer);
 fs.writeFileSync(path.join(RESOURCES_DIR, 'icon.png'), large.at(-1).buffer);
 fs.writeFileSync(path.join(RESOURCES_DIR, 'icon.ico'), encodeIco([...small, ...large]));
 

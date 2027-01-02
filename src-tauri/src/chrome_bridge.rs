@@ -1017,8 +1017,15 @@ impl ChromeBridge {
             return;
         }
 
-        if msg_type == "chat-read" {
-            crate::chat_quiet::read_elsewhere(&self.app, msg);
+        if msg_type == "chat-read" || msg_type == "chats-read" {
+            crate::chat_quiet::was_read(&self.app, msg);
+            return;
+        }
+
+        if msg_type == "mail-read" {
+            let ids = msg.get("ids").and_then(|v| v.as_array()).into_iter().flatten();
+            let ids: Vec<String> = ids.filter_map(|v| v.as_str()).map(ToOwned::to_owned).collect();
+            crate::notif_actions::mail_read(&self.app, &ids);
             return;
         }
 

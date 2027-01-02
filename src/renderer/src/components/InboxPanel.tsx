@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowCircleDown,
+  CaretLeft,
   CheckCircle,
+  ClockCounterClockwise,
   FolderOpen,
   Pause,
   Play,
@@ -19,6 +21,7 @@ import {
   formatSpeedBps,
 } from '@renderer/utils/time';
 import type {
+  AppSettings,
   ChromeDownloadItem,
   ChromeDownloadsState,
   DownloadCommand,
@@ -28,15 +31,20 @@ import type {
 } from '@shared/types';
 import { InlineReplyComposer } from './InlineReplyComposer';
 import { NotifButtons } from './NotifButtons';
+import { NotifHistory, useNotifHistory } from './NotifHistory';
 import { SiteBadge } from './SiteBadge';
+import { TopButton, useEscape } from './TileParts';
 
 interface InboxPanelProps {
+  /** Whether its tab is the one on screen. */
+  active: boolean;
   notifications: NotificationItem[];
   downloads: ChromeDownloadsState;
   nativeProgress: NativeProgressItem[];
   chromeIconDataUrl?: string | null;
   inlineRepliesEnabled?: boolean;
   now: number;
+  clock: AppSettings['clockFormat'];
   onDismiss: (id: string) => Promise<void>;
   onActivateNotification: (id: string) => void;
   onReplyNotification: (id: string, text: string) => Promise<NotificationReplyResult>;
@@ -389,13 +397,54 @@ function FinishedDownloadRow({
   );
 }
 
+function HistoryPage({
+  active,
+  notifications,
+  now,
+  clock,
+  clearClass,
+  header,
+  onOpen,
+  onBack,
+}: Pick<InboxPanelProps, 'active' | 'notifications' | 'now' | 'clock'> & {
+  clearClass: string;
+  header: (title: string, count: string, buttons: ReactNode, back: ReactNode) => ReactNode;
+  onOpen: (id: string) => void;
+  onBack: () => void;
+}) {
+  const { history, clear } = useNotifHistory(notifications);
+  useEscape(active, onBack);
+  const count = history?.items.length ?? 0;
+  return (
+    <div className="flex min-h-0 flex-col overflow-hidden rounded-[20px] bg-[#0E0E11] long:h-full long:flex-row">
+      {header(
+        'Past 48 hours',
+        count ? `${count} ${count === 1 ? 'notification' : 'notifications'}` : '',
+        count > 0 && (
+          <button type="button" onClick={clear} className={clearClass}>
+            Clear<span className="hidden long:inline"> history</span>
+          </button>
+        ),
+        <span className="-ml-2 flex long:-my-1">
+          <TopButton label="Back to the inbox" onClick={onBack}>
+            <CaretLeft size={15} weight="bold" aria-hidden="true" />
+          </TopButton>
+        </span>,
+      )}
+      <NotifHistory history={history} now={now} clock={clock} onOpen={onOpen} />
+    </div>
+  );
+}
+
 export function InboxPanel({
+  active,
   notifications,
   downloads,
   nativeProgress,
   chromeIconDataUrl,
   inlineRepliesEnabled = true,
   now,
+  clock,
   onDismiss,
   onActivateNotification,
   onReplyNotification,
@@ -406,6 +455,7 @@ export function InboxPanel({
 }: InboxPanelProps) {
   const [replyingId, setReplyingId] = useState<string | null>(null);
   const [clearingAll, setClearingAll] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const clearCascadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -468,33 +518,55 @@ export function InboxPanel({
     }, totalMs);
   };
 
+  const header = (title: string, count: string, buttons: ReactNode, back?: ReactNode) => (
+    <div className="flex shrink-0 items-center justify-between gap-2 py-1.5 pl-4 pr-2.5 long:w-[158px] long:flex-col long:items-start long:pt-3.5 long:pr-0 long:pb-3">
+      <span className="block min-w-0">
+        <span className="flex items-center gap-1">
+          {back}
+          <span
+            className={`whitespace-nowrap text-[13px] font-semibold leading-tight tracking-[-0.015em] text-white/95 long:tracking-[-0.025em] ${back ? 'long:text-[15px]' : 'long:text-[17px]'}`}
+          >
+            {title}
+          </span>
+        </span>
+        <span className="mt-1 hidden text-[11.5px] font-medium text-white/60 long:block">{count}</span>
+      </span>
+      <span className="flex min-h-7 items-center gap-1 long:-ml-0.5">{buttons}</span>
+    </div>
+  );
+  const clearClass =
+    'cursor-pointer rounded-full border-0 bg-transparent px-2 py-0.5 text-[11px] font-medium text-white/55 transition-colors hover:bg-[#1A1A1E] hover:text-white/95 disabled:cursor-default disabled:opacity-40 long:h-7 long:bg-white/[0.08] long:px-3 long:text-[11.5px] long:text-white/95';
+
+  if (showHistory) {
+    return (
+      <HistoryPage
+        active={active}
+        notifications={notifications}
+        now={now}
+        clock={clock}
+        clearClass={clearClass}
+        header={header}
+        onOpen={onActivateNotification}
+        onBack={() => setShowHistory(false)}
+      />
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-col overflow-hidden rounded-[20px] bg-[#0E0E11] long:h-full long:flex-row">
-      {/* Minimal Header Row (rendered only when at least one item exists) */}
-      {totalInboxItems > 0 && (
-        <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-3 pb-1.5 long:w-[158px] long:flex-col long:items-start long:pt-3.5 long:pr-0 long:pb-3">
-          <span className="text-[13px] font-semibold tracking-[-0.015em] text-white/95 long:hidden">
-            Notifications
-          </span>
-          <span className="hidden long:block">
-            <span className="block text-[17px] font-semibold leading-tight tracking-[-0.025em] text-white/95">
-              Inbox
-            </span>
-            <span className="mt-1 block text-[11.5px] font-medium text-white/60">
-              {totalInboxItems} {totalInboxItems === 1 ? 'item' : 'items'}
-            </span>
-          </span>
+      {header(
+        'Inbox',
+        totalInboxItems ? `${totalInboxItems} ${totalInboxItems === 1 ? 'item' : 'items'}` : '',
+        <>
           {canClear && (
-            <button
-              type="button"
-              disabled={clearingAll}
-              onClick={handleClear}
-              className="cursor-pointer rounded-full border-0 bg-transparent px-2 py-0.5 text-[11px] font-medium text-white/55 transition-colors hover:bg-[#1A1A1E] hover:text-white/95 disabled:cursor-default disabled:opacity-40 long:-ml-0.5 long:h-7 long:bg-white/[0.08] long:px-3 long:text-[11.5px] long:text-white/95"
-            >
+            <button type="button" disabled={clearingAll} onClick={handleClear} className={clearClass}>
               Clear<span className="hidden long:inline"> all</span>
             </button>
           )}
-        </div>
+          <TopButton label="History of the past 48 hours" onClick={() => setShowHistory(true)}>
+            <ClockCounterClockwise size={16} weight="bold" aria-hidden="true" />
+          </TopButton>
+        </>,
       )}
 
       {totalInboxItems === 0 ? (
@@ -502,7 +574,7 @@ export function InboxPanel({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-col items-center justify-center gap-1.5 py-6 text-center long:flex-1"
+          className="flex flex-col items-center justify-center gap-1.5 pt-3 pb-8 text-center long:flex-1 long:py-6"
         >
           <Tray size={24} weight="duotone" className="text-white/32" aria-hidden="true" />
           <p className="m-0 text-[12px] font-medium text-white/32">All caught up</p>

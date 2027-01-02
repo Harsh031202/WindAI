@@ -30,6 +30,7 @@ use windows::Win32::System::Threading::{
 };
 
 use crate::paths::user_home_dir;
+use crate::voice_match::{holds, squeeze};
 
 /// Results the island gets; nobody reads further, they type one more letter.
 const MAX_RESULTS: usize = 40;
@@ -161,6 +162,11 @@ impl Index {
         found.sort_unstable();
         found.into_iter().take(max).map(|(_, at)| at).collect()
     }
+}
+
+/// With whole words. The search also finds "credits" for "red it".
+fn is_called(name: &str, said: &str) -> bool {
+    holds(&name.replace(|c: char| !c.is_alphanumeric(), " "), &squeeze(said))
 }
 
 /// How far the name is from what was typed: 0 is the name itself, then whole words, then beginnings of
@@ -605,6 +611,15 @@ impl FileSearch {
         }
     }
 
+    /// Whether a file has these words in its name. Also true while the files are still being listed.
+    pub fn may_have(&self, said: &str) -> bool {
+        self.listing.load(Ordering::SeqCst) || self.find(said).iter().any(|file| is_called(&file.name, said))
+    }
+
+    pub fn paths(&self, said: &str) -> Vec<String> {
+        self.find(said).into_iter().map(|file| file.path).collect()
+    }
+
     fn find(&self, query: &str) -> Vec<FoundFile> {
         self.touch();
         let Ok(index) = self.index.read().map(|i| Arc::clone(&i)) else { return Vec::new() };
@@ -879,6 +894,14 @@ mod tests {
         }
         assert_eq!(heard, [dir.join("a.tmp"), dir.join("Ärger.txt")]);
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn only_whole_words_make_a_name() {
+        assert!(is_called("Tax_Return-2026.pdf", "tax return"));
+        assert!(is_called("My budget.xlsx", "budget"));
+        assert!(!is_called("credits.txt", "red it"));
+        assert!(!is_called("notepad.exe", "note"));
     }
 
     /// Prints only numbers. `cargo test --release whole_pc -- --ignored --nocapture`

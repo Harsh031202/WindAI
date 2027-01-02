@@ -1,3 +1,5 @@
+import { SLOTS } from './voiceCurve.ts';
+
 /** Rects are [x, y, width, height] in physical pixels, relative to the island window. */
 export type PxRect = [number, number, number, number];
 
@@ -12,6 +14,10 @@ export interface GlassFrame {
   beat: number;
   /** Added to how dark the glass is. */
   smoke: number;
+  /** How far the voice melts the black away, from the middle outwards. Null when nobody speaks. */
+  voice: Float32Array | null;
+  /** How strong the colours in the melted glass are, and how far they have moved. */
+  rainbow: [strength: number, flow: number];
 }
 
 const VERTEX = `#version 300 es
@@ -32,6 +38,9 @@ uniform float u_dpr;
 uniform vec3 u_pointer;      // xy + hover intensity
 uniform float u_beat;        // 0..1 music beat
 uniform float u_smoke;
+uniform bool u_speaking;
+uniform float u_voice[${SLOTS}]; // from the middle outwards
+uniform vec2 u_rainbow;      // strength, flow
 out vec4 color;
 
 // Signed distance to the rounded box, with its outward normal in yz.
@@ -64,6 +73,14 @@ vec3 frost(vec2 p, float radius) {
   return sum / 17.0;
 }
 
+// Blue, indigo, pink, orange and back again.
+vec3 rainbow(float t) {
+  t = 1.0 - abs(fract(t) * 2.0 - 1.0);
+  vec3 c = mix(vec3(0.18, 0.5, 0.95), vec3(0.36, 0.3, 0.85), smoothstep(0.0, 0.35, t));
+  c = mix(c, vec3(0.92, 0.38, 0.64), smoothstep(0.35, 0.65, t));
+  return mix(c, vec3(1.0, 0.56, 0.3), smoothstep(0.65, 1.0, t));
+}
+
 void main() {
   vec2 frag = vec2(gl_FragCoord.x, u_resolution.y - gl_FragCoord.y) + u_canvas;
   vec2 halfSize = u_pill.zw * 0.5;
@@ -77,6 +94,19 @@ void main() {
   float bezel = min(17.0 * u_dpr, u_pill.w * 0.3);
   float rim = smoothstep(bezel, 0.0, depth);
   vec2 at = frag - n * rim * rim * bezel * 1.5;
+
+  // The voice pushes the clear glass up into the black, highest where it was loudest.
+  float melt = 0.0;
+  float crest = 0.0;
+  if (u_speaking) {
+    float slot = min(abs(local.x) / halfSize.x, 1.0) * ${(SLOTS - 2).toFixed(1)};
+    int i = int(slot);
+    float w = mix(u_voice[i], u_voice[i + 1], fract(slot));
+    float level = 1.02 - 0.86 * w;
+    melt = smoothstep(level - 0.34, level + 0.16, v) * min(1.0, w * 2.5);
+    crest = exp(-pow((v - level) / 0.13, 2.0)) * min(1.0, w * 2.2);
+    at.y -= crest * 9.0 * u_dpr;
+  }
 
   // Frost eases off over a long run towards the lower lip and the rim, so no inner edge can form.
   float lip = 1.0 - smoothstep(0.0, min(84.0 * u_dpr, u_pill.w * 0.6), u_pill.w * 0.5 - local.y);
@@ -95,7 +125,14 @@ void main() {
   c = clamp(mix(vec3(luma), c, 1.25), 0.0, 1.0);
   float clear = mix(0.24, 0.6, smoothstep(0.2, 0.8, luma)) + u_smoke;
   float density = mix(1.0, clear, smoothstep(0.18, 1.0, v)) - rim * rim * 0.14;
+  float bright = smoothstep(0.35, 0.85, luma);
+  density = mix(density, min(density, 0.1 + 0.6 * bright), melt);
   c = mix(c, mix(vec3(0.0), vec3(10.0, 13.0, 19.0), v) / 255.0, density);
+
+  if (u_rainbow.x > 0.0) {
+    vec3 hue = rainbow(local.x / u_pill.z * 0.5 + 0.25 - u_rainbow.y);
+    c = mix(c, hue * (0.62 + 0.5 * crest) + 0.12 * luma, melt * u_rainbow.x * 0.88);
+  }
 
   // Uneven rim light: top-left catchlight, glowing lower lip, almost nothing along the flat sides.
   float edge = smoothstep(2.5 * u_dpr, 0.0, depth);
@@ -103,6 +140,8 @@ void main() {
   float lower = pow(max(n.y, 0.0), 1.5);
   c += edge * (0.05 + 0.5 * topLeft + 0.42 * lower);
   c += rim * rim * 0.07 * lower;
+
+  c += crest * (1.0 - 0.75 * bright) * vec3(0.17, 0.18, 0.2);
 
   // A beat lights the whole outline evenly and spills a little way in.
   c += u_beat * (edge * 0.45 + 0.3 * exp(-depth / (11.0 * u_dpr)));
@@ -200,6 +239,9 @@ export class GlassRenderer {
     gl.uniform3fv(at('u_pointer'), f.pointer);
     gl.uniform1f(at('u_beat'), f.beat);
     gl.uniform1f(at('u_smoke'), f.smoke);
+    gl.uniform1i(at('u_speaking'), f.voice ? 1 : 0);
+    if (f.voice) gl.uniform1fv(at('u_voice'), f.voice);
+    gl.uniform2fv(at('u_rainbow'), f.rainbow);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

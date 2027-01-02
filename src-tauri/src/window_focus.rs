@@ -284,7 +284,7 @@ struct FindWindowCtx {
 }
 
 #[cfg(windows)]
-fn find_matching_window(exe_path: &str, process_name: &str, app_name: &str) -> Option<HWND> {
+pub(crate) fn find_matching_window(exe_path: &str, process_name: &str, app_name: &str) -> Option<HWND> {
     let mut ctx = FindWindowCtx {
         exe_lower: exe_path.trim().to_ascii_lowercase(),
         proc_lower: process_name.trim().to_ascii_lowercase(),

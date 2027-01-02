@@ -27,7 +27,7 @@ pub struct PcStats {
     battery: Option<u8>,
     charging: bool,
     memory: Option<u8>,
-    cpu: Option<u8>,
+    pub cpu: Option<u8>,
     gpu: Option<u8>,
     #[serde(rename = "gpuName")]
     gpu_name: Option<String>,

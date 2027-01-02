@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Check, Copy, MagnifyingGlass, X } from '@phosphor-icons/react';
+import { Check, Copy, MagnifyingGlass, Microphone, X } from '@phosphor-icons/react';
 import { useFileThumb } from '@renderer/utils/fileThumbs';
 import { lastFolder, markMatches, whenChanged } from '@renderer/utils/foundFile';
 import { formatBytes } from '@renderer/utils/time';
 import type { FoundFile } from '@shared/types';
-import { copyFoundFile, openFoundFile, searchFiles, showFoundFile } from '../../tauriBridge';
+import { copyFoundFile, openFoundFile, searchFiles, showFoundFile, tellVoiceFiles } from '../../tauriBridge';
 import { FilePreview } from './FilePreview';
 
 /** Also in the classes of the panel below. */
@@ -73,6 +73,10 @@ function Row({ id, file, query, selected, onSelect, onOpen }: RowProps) {
 }
 
 interface SearchPanelProps {
+  /** What to look for from the start. */
+  words: string;
+  /** Voice mode goes on meanwhile. */
+  listening: boolean;
   now: number;
   /** Back to the tabs. */
   onClose: () => void;
@@ -81,8 +85,8 @@ interface SearchPanelProps {
   onInputFocusChange: (focused: boolean) => void;
 }
 
-export function SearchPanel({ now, onClose, onDone, onInputFocusChange }: SearchPanelProps) {
-  const [query, setQuery] = useState('');
+export function SearchPanel({ words, listening, now, onClose, onDone, onInputFocusChange }: SearchPanelProps) {
+  const [query, setQuery] = useState(words);
   /** The files, and the words they were found with. */
   const [results, setResults] = useState<{ query: string; files: FoundFile[]; listing: boolean } | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
@@ -124,6 +128,10 @@ export function SearchPanel({ now, onClose, onDone, onInputFocusChange }: Search
   const files = results?.files ?? [];
   const at = Math.max(0, files.findIndex((f) => f.path === selectedPath));
   const file: FoundFile | undefined = files[at];
+
+  useEffect(() => {
+    if (results) tellVoiceFiles(results.files.map((f) => f.path), at);
+  }, [results, at]);
 
   const select = (path: string | null) => {
     setSelectedPath(path);
@@ -173,7 +181,11 @@ export function SearchPanel({ now, onClose, onDone, onInputFocusChange }: Search
       className="flex h-[384px] w-[664px] flex-col gap-2.5 p-3 long:h-[212px]"
     >
       <div className="flex h-[42px] shrink-0 items-center gap-2.5 rounded-full long:h-[38px] bg-[#1A1A1E] pl-3.5 pr-1.5">
-        <MagnifyingGlass size={18} weight="bold" className="shrink-0" aria-hidden="true" />
+        {listening ? (
+          <Microphone size={18} weight="fill" className="shrink-0 text-[#0A84FF]" aria-label="Voice mode is on" />
+        ) : (
+          <MagnifyingGlass size={18} weight="bold" className="shrink-0" aria-hidden="true" />
+        )}
         <input
           ref={field}
           type="text"

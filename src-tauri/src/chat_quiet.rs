@@ -1,6 +1,8 @@
+//! Messages of a chat that was read, in its tab or on the phone, leave the inbox. The extension says
+//! when that happens.
+//!
 //! "Quiet while I chat on my phone": once a WhatsApp or Instagram chat was read on the phone, its
-//! next messages wait a moment and only pop up if they are not read there. The extension says when
-//! a chat is read.
+//! next messages wait a moment and only pop up if they are not read there.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{LazyLock, Mutex};
@@ -19,8 +21,10 @@ const ON_PHONE_MS: i64 = 5 * 60_000;
 const WAIT: Duration = Duration::from_secs(10);
 /// With the chat open on the phone, the page can show a message as read before it announces it.
 const READ_AHEAD_MS: i64 = 2_000;
-/// How old a message may be to still belong to a chat that was just read.
+/// How old a message may be to tell by its words alone which chat was just read.
 const RECENT_MS: i64 = 10 * 60_000;
+/// A message can get here before the page marks its chat as unread.
+const TOO_NEW_MS: i64 = 5_000;
 /// Opening or answering a chat from the island marks it read in the tab as well.
 const USED_HERE_MS: i64 = 15_000;
 /// Chrome can hold notifications back for minutes and then deliver them all at once.
@@ -55,14 +59,22 @@ struct ReadReport {
     texts: Vec<String>,
     /// Nothing is unread any more, without saying which chats that were.
     all: bool,
+    /// Read in the tab on this computer, not on the phone.
+    here: bool,
+    /// Every chat the list shows as read, in place of one that was just read.
+    chats: Vec<ListedChat>,
 }
 
-/// The extension saw a chat become read while nobody used the tab.
-pub fn read_elsewhere(app: &AppHandle, msg: &serde_json::Map<String, serde_json::Value>) {
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct ListedChat {
+    name: String,
+    thread_id: String,
+}
+
+/// The extension saw a chat become read, or lists the chats that are read.
+pub fn was_read(app: &AppHandle, msg: &serde_json::Map<String, serde_json::Value>) {
     let state = app.state::<AppState>();
-    if !state.settings_store.get().quiet_phone_chats {
-        return;
-    }
     let Ok(report) = ReadReport::deserialize(msg) else {
         return;
     };
@@ -70,15 +82,24 @@ pub fn read_elsewhere(app: &AppHandle, msg: &serde_json::Map<String, serde_json:
         let (Ok(mut list), Ok(mut chats)) = (state.notifications.lock(), CHATS.lock()) else {
             return;
         };
-        let read = chats.read_elsewhere(&report, &mut list, now_ms());
+        let read = if report.chats.is_empty() {
+            chats.read(&report, &list, now_ms())
+        } else {
+            chats.listed_as_read(&report, &list, now_ms())
+        };
+        list.retain(|n| !read.contains(&n.id));
         (read, list.clone())
     };
-    log_notif_debug_ext(&format!(
-        "chat-read site={} all={} messages={}",
-        report.site,
-        report.all,
-        read.len()
-    ));
+    if report.chats.is_empty() || !read.is_empty() {
+        log_notif_debug_ext(&format!(
+            "chat-read site={} all={} here={} listed={} messages={}",
+            report.site,
+            report.all,
+            report.here,
+            report.chats.len(),
+            read.len()
+        ));
+    }
     if !read.is_empty() {
         let _ = app.emit("notifications:updated", &list);
         let _ = app.emit("notifications:read-elsewhere", &read);
@@ -157,20 +178,24 @@ fn wait_for_phone(app: &AppHandle, id: String) {
             let (Ok(mut list), Ok(mut chats)) = (state.notifications.lock(), CHATS.lock()) else {
                 return;
             };
-            let Some(item) = list.iter_mut().find(|n| n.id == id && !n.read) else {
+            let Some(i) = list.iter().position(|n| n.id == id && !n.read) else {
                 log_notif_debug_ext("chat-wait over: read or removed");
                 return;
             };
-            item.read = chats.was_read(item);
-            if !item.read {
-                chats.left_phone(item); // the phone was put away: the next message pops up at once
+            if chats.was_read(&list[i]) {
+                list.remove(i);
+                (None, list.clone())
+            } else {
+                chats.left_phone(&list[i]); // the phone was put away: the next message pops up at once
+                (Some(list[i].clone()), Vec::new())
             }
-            (item.clone(), list.clone())
         };
-        log_notif_debug_ext(&format!("chat-wait over: read ahead={}", item.read));
-        if item.read {
+        log_notif_debug_ext(&format!("chat-wait over: read ahead={}", item.is_none()));
+        let Some(item) = item else {
             let _ = app.emit("notifications:updated", &list);
-        } else if !state.notif_suppressor.is_quiet() {
+            return;
+        };
+        if !state.notif_suppressor.is_quiet() {
             pop_up(&app, item);
         }
     });
@@ -285,18 +310,17 @@ impl Chats {
             return Default::default();
         };
         let keys = report_keys(report);
-        let recent: Vec<usize> = (0..list.len())
-            .filter(|&i| list[i].site_category == site && now - list[i].timestamp < RECENT_MS)
-            .collect();
-        let mut hits: Vec<usize> = recent
-            .iter()
-            .copied()
+        let of_site = || (0..list.len()).filter(|&i| list[i].site_category == site);
+        let mut hits: Vec<usize> = of_site()
             .filter(|&i| report.all || self.names_of(&list[i]).iter().any(|k| keys.contains(k)))
             .collect();
         if hits.is_empty() {
             let texts: Vec<String> =
                 report.texts.iter().map(|t| start_of(t)).filter(|t| !t.is_empty()).collect();
-            hits = recent.into_iter().filter(|&i| texts.contains(&start_of(&list[i].body))).collect();
+            hits = of_site()
+                .filter(|&i| now - list[i].timestamp < RECENT_MS)
+                .filter(|&i| texts.contains(&start_of(&list[i].body)))
+                .collect();
             // The same words from two people: no telling which chat it was.
             if hits.iter().any(|&i| list[i].title != list[hits[0]].title) {
                 hits.clear();
@@ -305,31 +329,46 @@ impl Chats {
         (keys, hits)
     }
 
-    /// Remembers the chat as one on the phone and returns the messages that are read now.
-    fn read_elsewhere(
-        &mut self,
-        report: &ReadReport,
-        list: &mut [NotificationItem],
-        now: i64,
-    ) -> Vec<String> {
+    /// The messages from chats that the open chat list shows as read.
+    fn listed_as_read(&self, report: &ReadReport, list: &[NotificationItem], now: i64) -> Vec<String> {
+        let Some(site) = site_of(report) else {
+            return Vec::new();
+        };
+        let read: HashSet<String> = report
+            .chats
+            .iter()
+            .flat_map(|chat| [&chat.name, &chat.thread_id])
+            .filter_map(|name| chat_name(name))
+            .map(|name| key(site, &name))
+            .collect();
+        list.iter()
+            .filter(|n| now - n.timestamp >= TOO_NEW_MS)
+            .filter(|n| self.names_of(n).iter().any(|k| read.contains(k)))
+            .map(|n| n.id.clone())
+            .collect()
+    }
+
+    /// Returns the messages that are read now, and remembers a chat read on the phone as one there.
+    fn read(&mut self, report: &ReadReport, list: &[NotificationItem], now: i64) -> Vec<String> {
         self.on_phone_until.retain(|_, until| now < *until);
         self.used_here.retain(|_, at| now - *at < USED_HERE_MS);
         self.read_at.retain(|_, at| now - *at < LATE_MS);
 
         self.remember_shown(report);
         let (mut keys, hits) = self.find_chat(report, list, now);
-        let mut read = Vec::new();
+        let read = hits.iter().map(|&i| list[i].id.clone()).collect();
+        if report.here {
+            return read;
+        }
         for i in hits {
             let own = self.names_of(&list[i]);
             if own.iter().any(|k| self.used_here.contains_key(k)) {
                 if !report.all {
-                    return Vec::new();
+                    return read;
                 }
                 continue;
             }
             keys.extend(own);
-            list[i].read = true;
-            read.push(list[i].id.clone());
         }
         for key in keys {
             if !self.used_here.contains_key(&key) {
@@ -357,6 +396,7 @@ fn site_of(report: &ReadReport) -> Option<ChromeSiteCategory> {
     match report.site.as_str() {
         "whatsapp" => Some(ChromeSiteCategory::Whatsapp),
         "instagram" => Some(ChromeSiteCategory::Instagram),
+        "telegram" => Some(ChromeSiteCategory::Telegram),
         _ => None,
     }
 }
@@ -368,6 +408,10 @@ fn key(site: ChromeSiteCategory, name: &str) -> String {
 /// Everything the chat of this message may be called.
 fn keys_of(item: &NotificationItem) -> Vec<String> {
     let site = item.site_category;
+    if site == ChromeSiteCategory::Telegram {
+        // By number only: Telegram's titles can also name the account.
+        return item.thread_id.iter().map(|id| key(site, id)).collect();
+    }
     if !matches!(site, ChromeSiteCategory::Whatsapp | ChromeSiteCategory::Instagram) {
         return Vec::new();
     }
@@ -428,11 +472,9 @@ mod tests {
     #[test]
     fn only_the_chat_read_on_the_phone_waits() {
         let mut chats = Chats::default();
-        let mut list =
-            [message("whatsapp", "Asha", "hi"), message("whatsapp", "Ben", "hi")];
+        let list = [message("whatsapp", "Asha", "hi"), message("whatsapp", "Ben", "hi")];
         let asha = report(json!({ "site": "whatsapp", "name": "\u{200E}Asha", "texts": ["hi"] }));
-        assert_eq!(chats.read_elsewhere(&asha, &mut list, NOW), ["Asha|hi"]);
-        assert!(list[0].read && !list[1].read);
+        assert_eq!(chats.read(&asha, &list, NOW), ["Asha|hi"]);
 
         let next = message("whatsapp", "Asha (2 messages)", "are you there");
         assert!(chats.is_on_phone(&next, NOW + ON_PHONE_MS - 1));
@@ -443,28 +485,60 @@ mod tests {
         // Left unread: the phone was put away.
         chats.left_phone(&next);
         assert!(!chats.is_on_phone(&next, NOW));
-        assert_eq!(chats.read_elsewhere(&asha, &mut list, NOW).len(), 1);
+        assert_eq!(chats.read(&asha, &list, NOW).len(), 1);
         assert!(chats.is_on_phone(&next, NOW));
 
         // Answering on the computer brings the pop-ups back, also when the tab then reports the read.
         chats.use_here(&next, NOW);
         assert!(!chats.is_on_phone(&next, NOW));
-        assert!(chats.read_elsewhere(&asha, &mut list, NOW + 1000).is_empty());
+        assert_eq!(chats.read(&asha, &list, NOW + 1000).len(), 1);
         assert!(!chats.is_on_phone(&next, NOW + 1000));
+    }
+
+    #[test]
+    fn a_chat_read_in_its_tab_leaves_but_is_not_on_the_phone() {
+        let mut chats = Chats::default();
+        let mut old = message("whatsapp", "Asha", "hi");
+        old.timestamp = NOW - 5 * 3_600_000; // long ago, and still in the inbox
+        let list = [old, message("whatsapp", "Ben", "hi")];
+        let asha = report(json!({ "site": "whatsapp", "name": "Asha", "texts": ["hi"], "here": true }));
+        assert_eq!(chats.read(&asha, &list, NOW), ["Asha|hi"]);
+        assert!(!chats.is_on_phone(&list[0], NOW) && !chats.was_read(&message("whatsapp", "Asha", "x")));
+    }
+
+    #[test]
+    fn what_the_chat_list_shows_as_read_leaves() {
+        let from = |site: &str, title: &str, thread: &str, age: i64| {
+            let mut item = message(site, title, "hi");
+            item.thread_id = Some(thread.to_string());
+            item.timestamp = NOW - age;
+            item
+        };
+        let list = [
+            from("telegram", "Deals", "-100", 60_000),
+            from("telegram", "Deals", "-200", 60_000), // another chat with the same name
+            from("telegram", "Deals", "-100", 1_000),  // the page may not know it yet
+            from("whatsapp", "Asha", "", 60_000),
+        ];
+        let shown = report(json!({ "site": "telegram", "chats": [
+            { "name": "-100", "threadId": "-100" }, { "name": "Asha", "threadId": "" }] }));
+        assert_eq!(Chats::default().listed_as_read(&shown, &list, NOW), ["Deals|hi"]);
+        let whatsapp = report(json!({ "site": "whatsapp", "chats": [{ "name": "Asha" }] }));
+        assert_eq!(Chats::default().listed_as_read(&whatsapp, &list, NOW), ["Asha|hi"]);
     }
 
     #[test]
     fn a_message_read_before_it_arrives_counts_as_read() {
         let mut chats = Chats::default();
         let asha = report(json!({ "site": "whatsapp", "name": "Asha", "texts": ["hi"] }));
-        chats.read_elsewhere(&asha, &mut [], NOW - 500);
+        chats.read(&asha, &[], NOW - 500);
         let late = message("whatsapp", "Asha", "hi");
         assert!(chats.is_on_phone(&late, NOW) && chats.was_read(&late));
         // Another one right after it that stays unread has to pop up.
         chats.became_unread(&asha, &[], NOW);
         assert!(chats.is_on_phone(&late, NOW) && !chats.was_read(&late));
         // An old read says nothing about a new message.
-        chats.read_elsewhere(&asha, &mut [], NOW - READ_AHEAD_MS - 1);
+        chats.read(&asha, &[], NOW - READ_AHEAD_MS - 1);
         assert!(!chats.was_read(&late));
     }
 
@@ -472,10 +546,10 @@ mod tests {
     fn a_group_is_not_its_sender() {
         let mut chats = Chats::default();
         let asha = report(json!({ "site": "whatsapp", "name": "Asha" }));
-        chats.read_elsewhere(&asha, &mut [], NOW);
+        chats.read(&asha, &[], NOW);
         assert!(!chats.is_on_phone(&message("whatsapp", "Asha @ Family", "hi"), NOW));
         let family = report(json!({ "site": "whatsapp", "name": "Family" }));
-        chats.read_elsewhere(&family, &mut [], NOW);
+        chats.read(&family, &[], NOW);
         assert!(chats.is_on_phone(&message("whatsapp", "Asha @ Family", "hi"), NOW));
         assert!(chats.is_on_phone(&message("whatsapp", "Family: Ben", "hi"), NOW));
 
@@ -487,14 +561,14 @@ mod tests {
     #[test]
     fn a_chat_with_another_name_is_found_by_its_message() {
         let mut chats = Chats::default();
-        let mut list = [message("instagram", "asha_01", "see you at 8")];
+        let list = [message("instagram", "asha_01", "see you at 8")];
         let read = report(json!({ "site": "instagram", "name": "Asha K", "texts": ["", "See you at 8"] }));
-        assert_eq!(chats.read_elsewhere(&read, &mut list, NOW).len(), 1);
+        assert_eq!(chats.read(&read, &list, NOW).len(), 1);
         assert!(chats.is_on_phone(&message("instagram", "asha_01", "ok"), NOW));
 
-        let mut two = [message("instagram", "cara", "ok"), message("instagram", "dev", "ok")];
+        let two = [message("instagram", "cara", "ok"), message("instagram", "dev", "ok")];
         let unclear = report(json!({ "site": "instagram", "name": "Cara P", "texts": ["ok"] }));
-        assert!(chats.read_elsewhere(&unclear, &mut two, NOW).is_empty());
+        assert!(chats.read(&unclear, &two, NOW).is_empty());
         assert!(!chats.is_on_phone(&two[0], NOW));
     }
 
@@ -511,7 +585,7 @@ mod tests {
         // Read on the phone before the notification arrives.
         let mut chats = Chats::default();
         chats.became_unread(&list_shows("are you home"), &[], NOW - 900);
-        chats.read_elsewhere(&list_shows("are you home"), &mut [], NOW - 500);
+        chats.read(&list_shows("are you home"), &[], NOW - 500);
         let first = from("Mina", "893", "Are you home");
         chats.learn_name(&first);
         assert!(chats.is_on_phone(&first, NOW) && chats.was_read(&first));
@@ -519,8 +593,8 @@ mod tests {
         // From then on every message of theirs is recognised, whatever it says.
         let next = from("Mina", "893", "ok");
         assert!(chats.is_on_phone(&next, NOW));
-        let mut list = [next];
-        assert_eq!(chats.read_elsewhere(&list_shows("ok"), &mut list, NOW).len(), 1);
+        let list = [next];
+        assert_eq!(chats.read(&list_shows("ok"), &list, NOW).len(), 1);
 
         // Somebody else with the same words is not taken for them.
         let other = from("Ben", "77", "are you home");
@@ -548,7 +622,7 @@ mod tests {
         let minute = 60_000;
         for ago in [8 * minute, minute] {
             chats.became_unread(&asha, &[], NOW - ago - 400);
-            chats.read_elsewhere(&asha, &mut [], NOW - ago);
+            chats.read(&asha, &[], NOW - ago);
         }
         let mut late = message("instagram", "Asha", "where are you");
         assert!(!chats.was_read(&late)); // without the time it was sent nobody can tell
@@ -566,9 +640,9 @@ mod tests {
     #[test]
     fn all_read_covers_recent_chats_but_never_the_whole_app() {
         let mut chats = Chats::default();
-        let mut list = [message("instagram", "Instagram", "x"), message("instagram", "cara", "ok")];
+        let list = [message("instagram", "Instagram", "x"), message("instagram", "cara", "ok")];
         let all = report(json!({ "site": "instagram", "all": true }));
-        assert_eq!(chats.read_elsewhere(&all, &mut list, NOW).len(), 2);
+        assert_eq!(chats.read(&all, &list, NOW).len(), 2);
         assert!(chats.is_on_phone(&list[1], NOW));
         assert!(!chats.is_on_phone(&message("instagram", "Instagram", "y"), NOW));
         assert!(!chats.is_on_phone(&message("instagram", "dev", "y"), NOW));

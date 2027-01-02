@@ -66,9 +66,10 @@ pub struct AppSettings {
     pub stay_for_music: bool,
     pub island_size: u32, // percent, 80 to 130
     pub island_shape: String, // "height" | "length"
-    pub big_tile: String,         // "weather" | "timer" | "stats"
+    pub big_tile: String,         // "weather" | "calendar" | "timer" | "stats"
     pub temperature_unit: String, // "celsius" | "fahrenheit"
     pub weather_city: Option<City>,
+    pub voice_enabled: bool,
 }
 
 /// The "custom" preset, one field per control. Starts out identical to "extreme".
@@ -137,6 +138,7 @@ impl Default for AppSettings {
             big_tile: "weather".to_string(),
             temperature_unit: "celsius".to_string(),
             weather_city: None,
+            voice_enabled: false,
         }
     }
 }
@@ -219,7 +221,7 @@ fn normalize_settings(s: &mut AppSettings) {
         (&mut s.music_effect, &["thump", "waves", "both"]),
         (&mut s.idle_hide, &["3", "10", "30", "never"]),
         (&mut s.island_shape, &["height", "length"]),
-        (&mut s.big_tile, &["weather", "timer", "stats"]),
+        (&mut s.big_tile, &["weather", "calendar", "timer", "stats"]),
         (&mut s.temperature_unit, &["celsius", "fahrenheit"]),
     ] {
         if !allowed.contains(&value.as_str()) {

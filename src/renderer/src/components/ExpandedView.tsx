@@ -49,6 +49,8 @@ const CHROME_HEIGHT = 68;
 export const PANEL_HEIGHT = 284;
 /** The open island in its low, wide shape, the same for every tab. */
 export const LONG_SIZE = { w: 664, h: 212 };
+/** The page dots below the tiles of the control center. */
+export const PAGER_HEIGHT = 20;
 
 export interface FitHeights {
   todos?: number;
@@ -164,7 +166,7 @@ export function ExpandedView({
   const clipboardRef = useRef<HTMLDivElement | null>(null);
   const mediaSessions = useMediaStore((s) => s.sessions);
   const [viewedDoneKey, setViewedDoneKey] = useState<string | null>(null);
-  /** A network or device fills the whole island. */
+  /** The control center uses the header itself. */
   const [cardOpen, setCardOpen] = useState(false);
 
   const pendingCount = todos.filter((t) => !t.completed).length;
@@ -381,12 +383,12 @@ export function ExpandedView({
           <ControlPanel
             active={activeTab === 'control'}
             settings={settings}
-            bigTile={settings.bigTile}
             mixerOpen={mixerOpen}
             onMixerOpen={onMixerOpen}
             onDim={onDim}
             onCard={setCardOpen}
             onInputFocusChange={onInputFocusChange}
+            onMediaCommand={onMediaCommand}
           />
         </motion.div>
 
@@ -450,12 +452,14 @@ export function ExpandedView({
           className="flex flex-col"
         >
           <InboxPanel
+            active={activeTab === 'inbox'}
             notifications={notifications}
             downloads={downloads}
             nativeProgress={nativeProgress}
             chromeIconDataUrl={chromeIconDataUrl}
             inlineRepliesEnabled={inlineRepliesEnabled}
             now={now}
+            clock={settings.clockFormat}
             onDismiss={onDismissNotification}
             onActivateNotification={onActivateNotification}
             onReplyNotification={onReplyNotification}

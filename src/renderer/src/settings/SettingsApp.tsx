@@ -16,11 +16,14 @@ import {
   Sparkle,
   X,
 } from '@phosphor-icons/react';
-import type { AppSettings, Graphics, IntegrationsStatus, QualityPreset } from '@shared/types';
+import type { AppSettings, Graphics, IntegrationsStatus, QualityPreset, VoiceStatus } from '@shared/types';
 import {
   getAppSettings,
   getIntegrationsStatus,
+  getVoiceModel,
+  getVoiceStatus,
   onSettingsUpdated,
+  onVoiceStatus,
   openPathInExplorer,
   previewSettings,
   previewStartupGreeting,
@@ -68,6 +71,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   bigTile: 'weather',
   temperatureUnit: 'celsius',
   weatherCity: null,
+  voiceEnabled: false,
 };
 
 const NAV_ITEMS: Array<{
@@ -88,12 +92,6 @@ const QUALITY_COPY: Record<QualityPreset, string> = {
   balanced: 'Smooth, springy movements',
   extreme: 'See-through Liquid Glass that moves like a drop. Not visible in screenshots',
   custom: 'Your own mix. The choices are below, and in Music',
-};
-
-const BIG_TILE_COPY: Record<AppSettings['bigTile'], string> = {
-  weather: 'Click the tile for the next hours, then the magnifier to change the city',
-  timer: 'A timer that keeps every notification away until it ends',
-  stats: 'Battery, memory, processor and graphics',
 };
 
 const TOGGLE_SPRING = { type: 'spring' as const, stiffness: 520, damping: 32 };
@@ -378,6 +376,58 @@ function CustomLook({ value, set }: { value: Graphics; set: (part: Partial<Graph
   );
 }
 
+function VoiceGroup({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const [status, setStatus] = useState<VoiceStatus | null>(null);
+  useEffect(() => {
+    void getVoiceStatus().then(setStatus).catch(() => {});
+    return onVoiceStatus(setStatus);
+  }, []);
+  if (!status) return null;
+  const { supported, taken, model } = status;
+  return (
+    <Group title="Voice">
+      <SettingRow
+        title="Voice commands"
+        subtitle={
+          !supported
+            ? 'Not on this PC: its processor lacks AVX2'
+            : on && taken
+              ? 'Another app already uses Ctrl + Shift + Space. Close it, then turn this off and on'
+              : 'Hold Ctrl + Shift + Space, say “open Spotify” or “volume 40”, then let go. Tap the keys instead to keep listening until the next tap. English only. The microphone is on only while the pill listens'
+        }
+        right={supported && <ToggleSwitch checked={on} onChange={onChange} label="Voice commands" />}
+      />
+      {supported && on && model.state !== 'ready' && model.state !== 'missing' && (
+        <SettingRow
+          title="More ways to say it"
+          subtitle={
+            model.state === 'failed'
+              ? 'The download didn’t work. Voice commands still work, but fewer wordings do'
+              : `${model.state === 'waiting' ? 'No connection, goes on by itself.' : 'Downloading.'} You can already use voice commands`
+          }
+          right={
+            model.state === 'failed' ? (
+              <SmallButton onClick={getVoiceModel}>Try again</SmallButton>
+            ) : (
+              <>
+                <div
+                  role="progressbar"
+                  aria-label="Download"
+                  aria-valuenow={model.percent}
+                  className="h-1.5 w-24 overflow-hidden rounded-full bg-[#1B1B22]"
+                >
+                  <div className="h-full rounded-full bg-[#0A84FF]" style={{ width: `${model.percent}%` }} />
+                </div>
+                <span className="w-[92px] text-right text-[11.5px] tabular-nums text-white/60">{model.percent}% of 292 MB</span>
+              </>
+            )
+          }
+        />
+      )}
+    </Group>
+  );
+}
+
 function DraftButton({
   primary = false,
   ...button
@@ -475,6 +525,8 @@ export function SettingsApp() {
   const [saveFailed, setSaveFailed] = useState(false);
   const [askBeforeClose, setAskBeforeClose] = useState(false);
   const [status, setStatus] = useState<IntegrationsStatus | null>(null);
+  /** 2.0.0 is called 2.0. */
+  const version = status?.appVersion.replace(/\.0$/, '');
   const [chromeIcon, setChromeIcon] = useState<string | null>(null);
   const [copiedExt, setCopiedExt] = useState(false);
   const [syncState, setSyncState] = useState<'idle' | 'ok' | 'err'>('idle');
@@ -754,7 +806,7 @@ export function SettingsApp() {
                 className="m-0 text-[10.5px] text-white/30"
                 style={{ fontFamily: "'JetBrains Mono Variable', 'JetBrains Mono', monospace" }}
               >
-                {status && `v${status.appVersion}`}
+                {version && `WindAI ${version}`}
               </p>
             </div>
           </nav>
@@ -811,9 +863,14 @@ export function SettingsApp() {
                         )}
                       </Group>
 
+                      <VoiceGroup
+                        on={settings.voiceEnabled}
+                        onChange={(on) => patch('voiceEnabled', on)}
+                      />
+
                       <Group title="WindAI">
                         <SettingRow
-                          title={status ? `Version ${status.appVersion}` : 'Version'}
+                          title={version ? `WindAI ${version}` : 'Version'}
                           subtitle={update.text}
                           right={<UpdateButton {...update} />}
                         />
@@ -978,30 +1035,16 @@ export function SettingsApp() {
 
                       <Group title="Control center">
                         <ChoiceRow
-                          title="Big tile"
-                          subtitle={BIG_TILE_COPY[settings.bigTile]}
-                          layoutId="bigTilePill"
-                          value={settings.bigTile}
+                          title="Temperature"
+                          subtitle="Weather data by Open-Meteo.com"
+                          layoutId="temperatureUnitPill"
+                          value={settings.temperatureUnit}
                           options={[
-                            { value: 'weather', label: 'Weather' },
-                            { value: 'timer', label: 'Focus timer' },
-                            { value: 'stats', label: 'PC status' },
+                            { value: 'celsius', label: 'Celsius' },
+                            { value: 'fahrenheit', label: 'Fahrenheit' },
                           ]}
-                          onChange={(v) => patch('bigTile', v)}
+                          onChange={(v) => patch('temperatureUnit', v)}
                         />
-                        {settings.bigTile === 'weather' && (
-                          <ChoiceRow
-                            title="Temperature"
-                            subtitle="Weather data by Open-Meteo.com"
-                            layoutId="temperatureUnitPill"
-                            value={settings.temperatureUnit}
-                            options={[
-                              { value: 'celsius', label: 'Celsius' },
-                              { value: 'fahrenheit', label: 'Fahrenheit' },
-                            ]}
-                            onChange={(v) => patch('temperatureUnit', v)}
-                          />
-                        )}
                       </Group>
                     </>
                   )}
