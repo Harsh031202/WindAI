@@ -126,7 +126,7 @@ Your voice never leaves your PC. Voice commands are off until you turn them on, 
 You need Windows 11 (64-bit).
 
 > [!NOTE]
-> This page describes WindAI 2.0, which is not released yet. The download is still version 1.2.1, without voice commands, the calendar and the new setup. WindAI offers the update by itself when 2.0 is out.
+> This page describes WindAI 2.0. An older version offers the update by itself, or use **Settings → General → Check for updates**.
 
 1. Download `WindAI-Setup.exe` from the [latest release](https://github.com/Harsh031202/WindAI/releases/latest) and open it.
 2. Windows may say "Windows protected your PC", because the file has no paid publisher certificate. Choose **More info**, then **Run anyway**.

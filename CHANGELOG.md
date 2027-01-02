@@ -1,6 +1,6 @@
 # Changelog
 
-## WindAI 2.0 (not released yet)
+## WindAI 2.0 (January 2027)
 
 Talk to your PC, arrange your own controls, and see your calendar in the island.
 
@@ -8,12 +8,14 @@ Talk to your PC, arrange your own controls, and see your calendar in the island.
 
 **Voice commands**
 - Hold Ctrl + Shift + Space and say what you want in English, or tap the keys and WindAI keeps listening.
-- Open and close apps, control music, sound and windows, search the web, click what is on the page, find files, write as you speak, set timers and reminders.
-- Quick questions are answered right in the island.
-- "Translate this page into Hindi" works in Chrome with 133 languages.
+- **Apps and the PC:** open and close apps, switch Wi-Fi or Bluetooth, set the volume and brightness, arrange windows, find files, set timers and reminders.
+- **Websites:** "search for shoes on Flipkart", "click the first product", "sort by price low to high", "open the cart", "scroll down".
+- **Translate:** "translate this page into Hindi", or into any of the 133 languages Chrome knows. This works in Chrome.
+- **Write:** say "start typing", and WindAI writes as you speak.
+- **Ask:** questions with a short answer are answered right in the island. Longer ones open in your browser.
 - If WindAI is not sure, it asks "Did you mean …?". Before it sends, deletes, pays or shuts down, it waits for your "yes".
 - Your voice is turned into text on your PC, and never saved or sent.
-- Off until you turn it on, during setup or in Settings, General. It then downloads a model of 292 MB.
+- Off until you turn it on, during setup or in Settings, General. It then downloads a model of 292 MB. It needs a processor with AVX2, which most PCs of the past ten years have.
 
 **A new setup**
 - It sits at the top of the screen like the island, and asks one thing at a time.
@@ -43,7 +45,14 @@ Talk to your PC, arrange your own controls, and see your calendar in the island.
 ### Improved
 
 - The like button now also shows for Instagram reels and posts opened from a profile, and on more music and video sites, where the page has one clear like button for what is playing.
-- After this update, reload the WindAI extension once on `chrome://extensions`.
+- Wi-Fi and Bluetooth can now be switched on PCs where Windows wants to be asked first, and on PCs with a second adapter.
+- WindAI uses less memory while the island is idle.
+
+### Updating
+
+- WindAI 1.0 and newer find this update by themselves, or use Settings, General, Check for updates. Your name, tasks and settings are kept.
+- The download is larger than before, about 42 MB, because it brings the speech recognition along.
+- **Reload the Chrome extension once afterwards:** open `chrome://extensions` and press the reload arrow on WindAI Dynamic Island Bridge. Without it, the Inbox does not notice what you read in Chrome or on your phone.
 
 ## WindAI 1.2.1 (26 December 2026)
 
