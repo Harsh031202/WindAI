@@ -10,6 +10,7 @@ Talk to your PC, arrange your own controls, and see your calendar in the island.
 - Hold Ctrl + Shift + Space and say what you want in English, or tap the keys and WindAI keeps listening.
 - Open and close apps, control music, sound and windows, search the web, click what is on the page, find files, write as you speak, set timers and reminders.
 - Quick questions are answered right in the island.
+- "Translate this page into Hindi" works in Chrome with 133 languages.
 - If WindAI is not sure, it asks "Did you mean …?". Before it sends, deletes, pays or shuts down, it waits for your "yes".
 - Your voice is turned into text on your PC, and never saved or sent.
 - Off until you turn it on, during setup or in Settings, General. It then downloads a model of 292 MB.

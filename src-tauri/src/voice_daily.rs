@@ -45,8 +45,8 @@ pub enum Daily {
     BrowserPage(&'static str, &'static str),
     /// What the pill says, and how the entry in the menu of the tab begins.
     TabMenu(&'static str, &'static [&'static str]),
-    /// The same in the menu of the page or file.
-    PageMenu(&'static str, &'static [&'static str]),
+    /// The page, into this language. None: it was not clear which.
+    Translate(Option<&'static str>),
     /// Names of keys, the last one is not held.
     Combo(Vec<String>),
     /// "mute", "camera", "hand" or "leave".
@@ -202,7 +202,6 @@ const FIXED: &[(Daily, &[&str])] = {
         (TabMenu("Own window", &["move tab to new window", "move tab to another window", "move tab to"]), &[
             "move|put|open this|current? tab|it to|in|into|as its? own|new|another|separate window", "open tab in new window", "pop this? tab out",
         ]),
-        (PageMenu("Translating", &["translate to", "translate"]), &["translate this|whole|entire|current? page|website|site|article to|into|in? english?"]),
         (Call("mute"), &["mute|unmute microphone|mic|myself|me", "mute|unmute myself|microphone|mic in|on this? call|meeting", "turn|switch on|off mic|microphone", "turn|switch mic|microphone on|off"]),
         (Call("camera"), &["turn|switch on|off camera|video|webcam in|for? this? call|meeting?", "turn|switch camera|webcam on|off", "stop|start camera|webcam", "stop|start video in|for call|meeting"]),
         (Call("hand"), &["raise|lower|put hand up|down? in? meeting|call?"]),
@@ -559,6 +558,9 @@ pub fn needs_yes(keys: &[String]) -> bool {
 pub fn hear(heard: &str, all: &[&str], words: &[&str]) -> Option<Command> {
     if let Some((what, _)) = FIXED.iter().find(|(_, patterns)| says(patterns, words)) {
         return Some(daily(what.clone()));
+    }
+    if let Some(language) = crate::voice_translate::hear(words) {
+        return Some(daily(Daily::Translate(language)));
     }
     if let Some((address, _)) = PAGES.iter().find(|(_, patterns)| says(patterns, words)) {
         return page(address);

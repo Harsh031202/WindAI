@@ -468,6 +468,11 @@ impl More {
             Self::Keys(shortcut) => NEEDS.iter().find(|(shown, _)| *shown == shortcut.shown).is_none_or(|(_, some)| any(some)),
             Self::Timer(Some(seconds)) => long(*seconds),
             Self::Skip(seconds) => seconds.unsigned_abs() == 10 && one_of(&[10]) || long(seconds.unsigned_abs()),
+            // The model knows no languages, only "translate this page".
+            Self::Daily(crate::voice_daily::Daily::Translate(Some(language))) => {
+                let named = crate::voice_translate::named(heard);
+                named.is_empty() || named.contains(language)
+            }
             _ => true,
         }
     }

@@ -366,12 +366,10 @@ pub(crate) fn on_pc(front: HWND, apps: &[App], what: Daily) -> Result<Done, Stri
             menu_of_tab(front, starts)?;
             done("tab", shown)
         }
-        Daily::PageMenu(shown, starts) => {
-            browser_of(front).ok_or("Open a browser first")?;
-            bring_forward(front)?;
-            send(front, &[VK_SHIFT, VK_F10], true)?;
-            pick_item(front, starts)?;
-            done("tab", shown)
+        Daily::Translate(language) => {
+            let language = language.ok_or("Say which language, like “into Hindi”")?;
+            crate::voice_translate::translate(front, language)?;
+            done_with("tab", "Translating into", language)
         }
         Daily::Combo(names) => {
             reach(front)?;

@@ -55,6 +55,7 @@ mod voice_press;
 mod voice_screen;
 mod voice_scroll;
 mod voice_touch;
+mod voice_translate;
 mod weather;
 mod wifi;
 mod window_focus;

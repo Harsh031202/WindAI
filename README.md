@@ -101,7 +101,7 @@ Hold <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Space</kbd>, say what you want in
 | --- | --- |
 | Apps and windows | "Open Spotify", "close Notepad", "put Chrome and Notepad side by side" |
 | Sound and screen | "Volume 40", "next song", "make it brighter", "turn off Bluetooth" |
-| The web | "Search for shoes on Amazon", "go to Gmail", "close the other tabs" |
+| The web | "Search for shoes on Amazon", "translate this page into Hindi", "close the other tabs" |
 | The page in front of you | "Click Send", "open the second result", "sort by price low to high", "keep scrolling" |
 | Videos | "Skip ahead 30 seconds", "turn on captions", "play the first song" |
 | Files | "Find my resume and open it", "create a folder called invoices" |
